@@ -1,4 +1,4 @@
-# Masterstroke Social Studio (Facebook & Instagram Automation)
+# Social Media Automation
 
 Automated multi-platform content publishing system:
 - **AI Caption Generation**: Powered by Mistral AI with customized rule book prompts.
