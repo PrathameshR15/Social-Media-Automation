@@ -1,0 +1,68 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.crt
+*.pfx
+*.p12
+
+# Cloud & API credentials
+*service_account*.json
+credentials.json
+client_secret*.json
+oauth*.json
+token*.json
+auth*.json
+
+# Local runtime & persistence data
+pending_approvals.json
+publish_logs.json
+*.log
+*.sqlite
+*.db
+
+# Data & calendar files (client/internal content calendars)
+*.xlsx
+*.xls
+*.csv
+!sample*.csv
+!example*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# IDEs & System files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
