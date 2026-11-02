@@ -41,6 +41,25 @@ if not os.path.exists(RULEBOOK_FILE):
 
 APPROVALS_FILE = os.path.join(os.path.dirname(__file__), "pending_approvals.json")
 LOGS_FILE = os.path.join(os.path.dirname(__file__), "publish_logs.json")
+AUTOMATION_STATE_FILE = os.path.join(os.path.dirname(__file__), "automation_state.json")
+
+def load_automation_state():
+    defaults = {"automation_enabled": True, "disabled_items": {}}
+    if os.path.exists(AUTOMATION_STATE_FILE):
+        try:
+            with open(AUTOMATION_STATE_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return {**defaults, **data}
+        except Exception:
+            return defaults
+    return defaults
+
+def save_automation_state(state):
+    try:
+        with open(AUTOMATION_STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+    except Exception as e:
+        print("Error saving automation state:", e)
 
 def load_pending_approvals():
     if os.path.exists(APPROVALS_FILE):
@@ -57,6 +76,7 @@ def save_pending_approvals(data):
             json.dump(data, f, indent=2)
     except Exception as e:
         print("Error saving approvals:", e)
+
 
 def load_publish_logs():
     if os.path.exists(LOGS_FILE):
@@ -176,16 +196,38 @@ def convert_drive_url(url):
 
 
 def parse_calendar_df(df):
+    if df is None or df.empty:
+        return []
+
+    # If df columns look like Unnamed or lack Topic, find actual header row
+    cols_str = [str(col).strip() for col in df.columns]
+    has_topic = any(c.lower() == "topic" for c in cols_str)
+    
+    if not has_topic:
+        for r_idx in range(min(5, len(df))):
+            row_vals = [str(v).strip().lower() for v in df.iloc[r_idx].values]
+            if "topic" in row_vals:
+                df.columns = [str(v).strip() for v in df.iloc[r_idx].values]
+                df = df.iloc[r_idx + 1:].reset_index(drop=True)
+                break
+
     df.columns = [str(col).strip() for col in df.columns]
     items = []
     
     # Look for separate explicit Time column if provided by user in the sheet
+    # Priority: exact 'Scheduled Time', then columns containing 'time' or 'timing' (excluding 'scheduled at')
     time_col_name = None
     for col in df.columns:
-        c_low = col.lower()
-        if ("time" in c_low or "timing" in c_low) and "scheduled" not in c_low:
+        c_low = col.lower().strip()
+        if c_low in ["scheduled time", "time", "timing", "post time", "publish time"]:
             time_col_name = col
             break
+    if not time_col_name:
+        for col in df.columns:
+            c_low = col.lower().strip()
+            if ("time" in c_low or "timing" in c_low) and "at" not in c_low:
+                time_col_name = col
+                break
 
     for idx, row in df.iterrows():
         topic = str(row.get("Topic", "")).strip()
@@ -200,7 +242,7 @@ def parse_calendar_df(df):
         if time_col_name:
             t_raw = str(row.get(time_col_name, "")).strip()
             if t_raw and t_raw.lower() != "nan":
-                # Parse potential time formats e.g. '14:30', '2:30 PM', '14:30:00'
+                # Parse potential time formats e.g. '06:00', '14:30', '2:30 PM', '14:30:00'
                 m = re.search(r'(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?', t_raw, re.IGNORECASE)
                 if m:
                     h = int(m.group(1))
@@ -247,6 +289,9 @@ def parse_calendar_df(df):
             status = "Pending"
 
         row_id = f"item_{scheduled_date}_{scheduled_time or 'any'}_{idx}"
+        auto_state = load_automation_state()
+        disabled_map = auto_state.get("disabled_items", {})
+        is_item_enabled = disabled_map.get(row_id, True)
 
         items.append({
             "id": row_id,
@@ -259,9 +304,12 @@ def parse_calendar_df(df):
             "image_prompt": prompt_guidance,
             "post_text": post_text,
             "approval": approval,
-            "status": status
+            "status": status,
+            "enabled": is_item_enabled
         })
     return items
+
+
 
 
 def fetch_sheet_calendar():
@@ -1021,10 +1069,14 @@ dispatched_sheet_jobs = set()
 def check_and_dispatch_sheet_scheduled_posts():
     """
     Checks all calendar entries in the sheet every minute.
-    If a post has its scheduled_date matching today AND its scheduled_time matching the current minute (IST),
-    it automatically triggers the publishing/approval workflow.
+    If master automation is ON and post's scheduled_date matches today AND its scheduled_time matches current minute (IST),
+    and the post toggle is not disabled, it automatically triggers the workflow.
     """
     try:
+        auto_state = load_automation_state()
+        if not auto_state.get("automation_enabled", True):
+            return  # Master Automation is OFF
+
         now_ist = datetime.datetime.now(IST)
         today_str = now_ist.strftime("%Y-%m-%d")
         current_minute = now_ist.strftime("%H:%M")
@@ -1032,9 +1084,16 @@ def check_and_dispatch_sheet_scheduled_posts():
         # Refresh sheet calendar cache
         fetch_sheet_calendar()
 
+        disabled_map = auto_state.get("disabled_items", {})
+
         for idx, item in enumerate(cached_calendar):
             item_date = item.get("scheduled_date")
             item_time = item.get("scheduled_time")
+            item_id = item.get("id")
+
+            # Check if this item is toggled OFF individually
+            if disabled_map.get(item_id) is False:
+                continue
 
             # Check if this item has a specific scheduled time and matches right now
             if item_date == today_str and item_time == current_minute:
@@ -1049,6 +1108,7 @@ def check_and_dispatch_sheet_scheduled_posts():
                     ).start()
     except Exception as e:
         print("Error in minute scheduler check:", e)
+
 
 
 scheduler = BackgroundScheduler(timezone=IST)
@@ -1097,10 +1157,12 @@ def manage_schedule_time():
         cfg = get_config()
         job = scheduler.get_job("daily_social_poster")
         next_run = str(job.next_run_time) if job and hasattr(job, "next_run_time") else None
+        auto_state = load_automation_state()
         return jsonify({
             "success": True,
             "daily_post_time": cfg.get("daily_post_time", "09:00"),
-            "next_run_time": next_run
+            "next_run_time": next_run,
+            "automation_enabled": auto_state.get("automation_enabled", True)
         })
 
     if not session.get("logged_in", False):
@@ -1116,13 +1178,70 @@ def manage_schedule_time():
         save_env_config({"DAILY_POST_TIME": res})
         job = scheduler.get_job("daily_social_poster")
         next_run = str(job.next_run_time) if job and hasattr(job, "next_run_time") else None
+        auto_state = load_automation_state()
         return jsonify({
             "success": True,
             "message": f"Daily post schedule updated to {res} IST.",
             "daily_post_time": res,
-            "next_run_time": next_run
+            "next_run_time": next_run,
+            "automation_enabled": auto_state.get("automation_enabled", True)
         })
     return jsonify({"success": False, "error": f"Failed to update schedule: {res}"}), 400
+
+
+@app.route("/api/automation/status", methods=["GET"])
+def get_automation_status():
+    state = load_automation_state()
+    return jsonify({
+        "success": True,
+        "automation_enabled": state.get("automation_enabled", True),
+        "disabled_items": state.get("disabled_items", {})
+    })
+
+
+@app.route("/api/automation/toggle", methods=["POST"])
+def toggle_master_automation():
+    state = load_automation_state()
+    data = request.get_json(silent=True) or {}
+    if "enabled" in data:
+        new_val = bool(data["enabled"])
+    else:
+        new_val = not state.get("automation_enabled", True)
+    
+    state["automation_enabled"] = new_val
+    save_automation_state(state)
+    return jsonify({
+        "success": True,
+        "automation_enabled": new_val,
+        "message": f"Automation engine {'ACTIVATED (Watching Date & Time)' if new_val else 'PAUSED (All Triggers Disabled)'}."
+    })
+
+
+@app.route("/api/automation/toggle-item", methods=["POST"])
+def toggle_item_automation():
+    data = request.get_json(silent=True) or {}
+    item_id = data.get("item_id")
+    if not item_id:
+        return jsonify({"success": False, "error": "Item ID required"}), 400
+    
+    state = load_automation_state()
+    disabled_items = state.get("disabled_items", {})
+    
+    # Toggle individual item state
+    current_enabled = disabled_items.get(item_id, True)
+    new_enabled = not current_enabled if "enabled" not in data else bool(data["enabled"])
+    
+    disabled_items[item_id] = new_enabled
+    state["disabled_items"] = disabled_items
+    save_automation_state(state)
+    
+    return jsonify({
+        "success": True,
+        "item_id": item_id,
+        "enabled": new_enabled,
+        "message": f"Post automation {'enabled' if new_enabled else 'disabled'} for this schedule item."
+    })
+
 
 
 @app.route("/api/auth/status", methods=["GET"])
@@ -1271,6 +1390,7 @@ def get_calendar():
     cfg = get_config()
     job = scheduler.get_job("daily_social_poster")
     next_run = str(job.next_run_time) if job and hasattr(job, "next_run_time") else None
+    auto_state = load_automation_state()
 
     return jsonify({
         "success": True,
@@ -1279,9 +1399,11 @@ def get_calendar():
         "today_item": today_item,
         "daily_post_time": cfg.get("daily_post_time", "09:00"),
         "next_run_time": next_run,
+        "automation_enabled": auto_state.get("automation_enabled", True),
         "items": items,
         "error": err
     })
+
 
 
 @app.route("/api/upload-sheet", methods=["POST"])
@@ -1496,5 +1618,148 @@ def perform_approval_action():
     return jsonify({"success": False, "error": "Invalid action."}), 400
 
 
+@app.route("/api/analytics", methods=["GET"])
+def get_social_analytics():
+    """
+    Fetches real-time post engagement (Likes, Comments, Shares, Reactions)
+    from Facebook Page and Instagram Business Account via Meta Graph API.
+    """
+    config = get_config()
+    page_id = config.get("page_id")
+    page_token = config.get("page_token")
+    ig_id = config.get("instagram_id")
+
+    fb_posts = []
+    ig_posts = []
+    fb_error = None
+    ig_error = None
+
+    # Fetch Facebook Page posts + likes + comments
+    if page_id and page_token:
+        try:
+            fb_fields = "id,message,created_time,full_picture,permalink_url,reactions.summary(true),likes.summary(true),shares"
+            fb_res = requests.get(
+                f"{GRAPH_API_BASE}/{page_id}/posts",
+                params={"fields": fb_fields, "limit": 25, "access_token": page_token},
+                timeout=12
+            )
+            fb_json = fb_res.json()
+            if fb_res.status_code == 200 and "data" in fb_json:
+                for p in fb_json.get("data", []):
+                    post_id = p.get("id")
+                    reactions_cnt = p.get("reactions", {}).get("summary", {}).get("total_count", 0)
+                    likes_cnt = p.get("likes", {}).get("summary", {}).get("total_count", 0)
+                    total_fb_engagement = max(reactions_cnt, likes_cnt)
+                    shares_cnt = p.get("shares", {}).get("count", 0)
+
+                    # Gracefully attempt comments retrieval without failing the post
+                    comments_cnt = 0
+                    top_comments = []
+                    try:
+                        c_res = requests.get(
+                            f"{GRAPH_API_BASE}/{post_id}/comments",
+                            params={"summary": "true", "limit": 5, "access_token": page_token},
+                            timeout=4
+                        )
+                        if c_res.status_code == 200:
+                            c_json = c_res.json()
+                            comments_cnt = c_json.get("summary", {}).get("total_count", len(c_json.get("data", [])))
+                            for c in c_json.get("data", []):
+                                sender = c.get("from", {}).get("name") or "User"
+                                msg = c.get("message", "")
+                                if msg:
+                                    top_comments.append({"from": sender, "text": msg})
+                    except Exception:
+                        pass
+
+                    fb_posts.append({
+                        "id": post_id,
+                        "platform": "facebook",
+                        "message": p.get("message", "") or "No text caption",
+                        "created_time": p.get("created_time"),
+                        "image_url": p.get("full_picture"),
+                        "permalink": p.get("permalink_url") or f"https://www.facebook.com/{post_id}",
+                        "likes": total_fb_engagement,
+                        "comments": comments_cnt,
+                        "shares": shares_cnt,
+                        "recent_comments": top_comments
+                    })
+            else:
+                fb_error = sanitize_meta_error(fb_json)
+        except Exception as e:
+            fb_error = str(e)
+    else:
+        fb_error = "Facebook credentials not configured in .env"
+
+    # Fetch Instagram Business media + likes + comments
+    if ig_id and page_token:
+        try:
+            ig_fields = "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count,comments{text,username,timestamp}"
+            ig_res = requests.get(
+                f"{GRAPH_API_BASE}/{ig_id}/media",
+                params={"fields": ig_fields, "limit": 15, "access_token": page_token},
+                timeout=12
+            )
+            ig_json = ig_res.json()
+            if ig_res.status_code == 200 and "data" in ig_json:
+                for m in ig_json.get("data", []):
+                    top_comments = []
+                    for c in m.get("comments", {}).get("data", [])[:3]:
+                        top_comments.append({
+                            "from": c.get("username", "User"),
+                            "text": c.get("text", "")
+                        })
+
+                    ig_posts.append({
+                        "id": m.get("id"),
+                        "platform": "instagram",
+                        "message": m.get("caption", "") or "No caption",
+                        "created_time": m.get("timestamp"),
+                        "image_url": m.get("media_url") or m.get("thumbnail_url"),
+                        "permalink": m.get("permalink"),
+                        "likes": m.get("like_count", 0),
+                        "comments": m.get("comments_count", 0),
+                        "shares": 0,
+                        "recent_comments": top_comments
+                    })
+            else:
+                ig_error = sanitize_meta_error(ig_json)
+        except Exception as e:
+            ig_error = str(e)
+    else:
+        ig_error = "Instagram Account ID or Page Access Token not configured in .env"
+
+    # Aggregate metrics
+    total_fb_likes = sum(p["likes"] for p in fb_posts)
+    total_fb_comments = sum(p["comments"] for p in fb_posts)
+    total_ig_likes = sum(p["likes"] for p in ig_posts)
+    total_ig_comments = sum(p["comments"] for p in ig_posts)
+
+    all_posts = sorted(fb_posts + ig_posts, key=lambda x: x.get("created_time") or "", reverse=True)
+
+    return jsonify({
+        "success": True,
+        "summary": {
+            "total_posts": len(all_posts),
+            "total_likes": total_fb_likes + total_ig_likes,
+            "total_comments": total_fb_comments + total_ig_comments,
+            "facebook": {
+                "posts_count": len(fb_posts),
+                "likes": total_fb_likes,
+                "comments": total_fb_comments,
+                "error": fb_error
+            },
+            "instagram": {
+                "posts_count": len(ig_posts),
+                "likes": total_ig_likes,
+                "comments": total_ig_comments,
+                "error": ig_error
+            }
+        },
+        "posts": all_posts
+    })
+
+
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=True)
+
