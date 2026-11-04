@@ -1113,6 +1113,7 @@
         <div class="connection-cluster" title="Live Platform Status">
           <span class="status-dot" id="dotFb"></span> <span>FB</span>
           <span class="status-dot" id="dotIg"></span> <span>IG</span>
+          <span class="status-dot" id="dotLi"></span> <span>IN</span>
           <span class="status-dot" id="dotTg"></span> <span>TG</span>
         </div>
         <button id="authBtn" class="btn-spatial btn-glass-3d" onclick="handleAuthClick()">
@@ -1209,6 +1210,13 @@
                 <div id="statusIgName" style="font-size: 0.74rem; color: var(--text-muted);">Checking...</div>
               </div>
               <span id="badgeIgState" class="tab-badge">Verified</span>
+            </div>
+            <div style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-weight: 700; font-size: 0.84rem;">LinkedIn Network</div>
+                <div id="statusLiName" style="font-size: 0.74rem; color: var(--text-muted);">Checking...</div>
+              </div>
+              <span id="badgeLiState" class="tab-badge" style="background: rgba(0, 119, 181, 0.18); color: #0077B5;">OAuth Live</span>
             </div>
             <div style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
               <div>
@@ -1411,6 +1419,10 @@
               <input type="checkbox" id="chkStudioIg" checked style="accent-color: var(--gold-accent);">
               <span>Instagram Feed</span>
             </label>
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+              <input type="checkbox" id="chkStudioLi" checked style="accent-color: #0077B5;">
+              <span>LinkedIn</span>
+            </label>
           </div>
 
           <!-- Automation Engine Master Switch -->
@@ -1483,20 +1495,60 @@
 
           <!-- Variations Cards -->
           <div style="display: flex; flex-direction: column; gap: 14px;">
-            <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 16px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <span style="font-weight: 800; font-size: 0.82rem; color: var(--primary-color);">🅰️ OPTION A: Curiosity Hook & Discussion</span>
-                <button class="btn-spatial btn-glass-3d" style="padding: 3px 8px; font-size: 0.72rem;" onclick="copyToClipboard('captionOptionA')">Copy</button>
-              </div>
-              <textarea id="captionOptionA" class="spatial-textarea" rows="4" placeholder="Option A will synthesize here..."></textarea>
+            <!-- Mode Toggle between A/B and Platform Tuning -->
+            <div style="display: flex; gap: 8px; margin-bottom: 2px;">
+              <button id="btnTabOptAB" class="btn-spatial btn-primary-3d" style="font-size: 0.74rem; padding: 4px 10px;" onclick="switchCaptionView('ab')">
+                🅰️/🅱️ A/B Variations
+              </button>
+              <button id="btnTabOptTuned" class="btn-spatial btn-glass-3d" style="font-size: 0.74rem; padding: 4px 10px;" onclick="switchCaptionView('tuned')">
+                🎯 Platform-Tuned Captions
+              </button>
             </div>
 
-            <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 16px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <span style="font-weight: 800; font-size: 0.82rem; color: var(--gold-accent);">🅱️ OPTION B: Value Breakdown & Save CTA</span>
-                <button class="btn-spatial btn-glass-3d" style="padding: 3px 8px; font-size: 0.72rem;" onclick="copyToClipboard('captionOptionB')">Copy</button>
+            <!-- Standard A/B Mode Container -->
+            <div id="viewCaptionsAB" style="display: flex; flex-direction: column; gap: 14px;">
+              <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                  <span style="font-weight: 800; font-size: 0.82rem; color: var(--primary-color);">🅰️ OPTION A: Curiosity Hook & Discussion</span>
+                  <button class="btn-spatial btn-glass-3d" style="padding: 3px 8px; font-size: 0.72rem;" onclick="copyToClipboard('captionOptionA')">Copy</button>
+                </div>
+                <textarea id="captionOptionA" class="spatial-textarea" rows="4" placeholder="Option A will synthesize here..." oninput="updateMockContent(this.value)"></textarea>
               </div>
-              <textarea id="captionOptionB" class="spatial-textarea" rows="4" placeholder="Option B will synthesize here..."></textarea>
+
+              <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                  <span style="font-weight: 800; font-size: 0.82rem; color: var(--gold-accent);">🅱️ OPTION B: Value Breakdown & Save CTA</span>
+                  <button class="btn-spatial btn-glass-3d" style="padding: 3px 8px; font-size: 0.72rem;" onclick="copyToClipboard('captionOptionB')">Copy</button>
+                </div>
+                <textarea id="captionOptionB" class="spatial-textarea" rows="4" placeholder="Option B will synthesize here..." oninput="updateMockContent(this.value)"></textarea>
+              </div>
+            </div>
+
+            <!-- Platform-Tuned Mode Container -->
+            <div id="viewCaptionsTuned" style="display: none; flex-direction: column; gap: 14px;">
+              <div style="background: var(--surface-raised); border: 1px solid rgba(0, 119, 181, 0.35); border-radius: var(--radius-md); padding: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                  <span style="font-weight: 800; font-size: 0.82rem; color: #0077B5;">💼 LinkedIn Tuned (Professional & Narrative)</span>
+                  <button class="btn-spatial btn-glass-3d" style="padding: 3px 8px; font-size: 0.72rem;" onclick="copyToClipboard('captionTunedLi')">Copy</button>
+                </div>
+                <textarea id="captionTunedLi" class="spatial-textarea" rows="3" placeholder="LinkedIn tailored caption..." oninput="if(currentPreviewPlatform==='linkedin') updateMockContent(this.value)"></textarea>
+              </div>
+
+              <div style="background: var(--surface-raised); border: 1px solid rgba(225, 48, 108, 0.35); border-radius: var(--radius-md); padding: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                  <span style="font-weight: 800; font-size: 0.82rem; color: #E1306C;">📸 Instagram Tuned (Hook, Emojis & Save CTA)</span>
+                  <button class="btn-spatial btn-glass-3d" style="padding: 3px 8px; font-size: 0.72rem;" onclick="copyToClipboard('captionTunedIg')">Copy</button>
+                </div>
+                <textarea id="captionTunedIg" class="spatial-textarea" rows="3" placeholder="Instagram tailored caption..." oninput="if(currentPreviewPlatform==='instagram') updateMockContent(this.value)"></textarea>
+              </div>
+
+              <div style="background: var(--surface-raised); border: 1px solid rgba(24, 119, 242, 0.35); border-radius: var(--radius-md); padding: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                  <span style="font-weight: 800; font-size: 0.82rem; color: #1877F2;">📘 Facebook Tuned (Community & Opinion Ask)</span>
+                  <button class="btn-spatial btn-glass-3d" style="padding: 3px 8px; font-size: 0.72rem;" onclick="copyToClipboard('captionTunedFb')">Copy</button>
+                </div>
+                <textarea id="captionTunedFb" class="spatial-textarea" rows="3" placeholder="Facebook tailored caption..." oninput="if(currentPreviewPlatform==='facebook') updateMockContent(this.value)"></textarea>
+              </div>
             </div>
 
             <div style="background: var(--surface-raised); border: 1px dashed var(--border-panel); border-radius: var(--radius-md); padding: 12px;">
@@ -1642,19 +1694,19 @@
           <div class="metric-icon-wrap" style="color: #e25555;">❤️</div>
           <div class="metric-number" id="metricTotalLikes">-</div>
           <div class="metric-label">Total Real-Time Likes</div>
-          <div class="metric-trend" id="metricLikesBreakdown" style="color: var(--primary-color);">FB: - | IG: -</div>
+          <div class="metric-trend" id="metricLikesBreakdown" style="color: var(--primary-color);">FB: - | IG: - | LI: -</div>
         </div>
         <div class="metric-card-3d">
           <div class="metric-icon-wrap" style="color: #4a90e2;">💬</div>
           <div class="metric-number" id="metricTotalComments">-</div>
           <div class="metric-label">Total Comments</div>
-          <div class="metric-trend" id="metricCommentsBreakdown" style="color: var(--gold-accent);">FB: - | IG: -</div>
+          <div class="metric-trend" id="metricCommentsBreakdown" style="color: var(--gold-accent);">FB: - | IG: - | LI: -</div>
         </div>
         <div class="metric-card-3d">
           <div class="metric-icon-wrap">📱</div>
           <div class="metric-number" id="metricTotalEngagedPosts">-</div>
           <div class="metric-label">Tracked Posts</div>
-          <div class="metric-trend">Live Meta Graph Sync</div>
+          <div class="metric-trend">Meta & LinkedIn Live Sync</div>
         </div>
         <div class="metric-card-3d">
           <div class="metric-icon-wrap">⚡</div>
@@ -1673,23 +1725,30 @@
           <div class="bar-chart-row">
             <span class="bar-label">Facebook</span>
             <div class="bar-track">
-              <div class="bar-fill" id="barFb" style="width: 50%; background: var(--primary-color);"></div>
+              <div class="bar-fill" id="barFb" style="width: 33%; background: var(--primary-color);"></div>
             </div>
-            <span id="labelFbCount" style="font-weight: 700; width: 45px;">50%</span>
+            <span id="labelFbCount" style="font-weight: 700; width: 45px;">33%</span>
           </div>
           <div class="bar-chart-row">
             <span class="bar-label">Instagram</span>
             <div class="bar-track">
-              <div class="bar-fill" id="barIg" style="width: 50%; background: var(--gold-accent);"></div>
+              <div class="bar-fill" id="barIg" style="width: 33%; background: var(--gold-accent);"></div>
             </div>
-            <span id="labelIgCount" style="font-weight: 700; width: 45px;">50%</span>
+            <span id="labelIgCount" style="font-weight: 700; width: 45px;">33%</span>
+          </div>
+          <div class="bar-chart-row">
+            <span class="bar-label">LinkedIn</span>
+            <div class="bar-track">
+              <div class="bar-fill" id="barLi" style="width: 33%; background: #0077B5;"></div>
+            </div>
+            <span id="labelLiCount" style="font-weight: 700; width: 45px;">33%</span>
           </div>
         </div>
 
         <div class="chart-panel-3d">
           <h4 style="font-size: 0.95rem; font-weight: 800; margin-bottom: 14px;">🎯 Engagement Status</h4>
           <div id="analyticsPlatformErrors" style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
-            Meta Graph API: Ready to query likes & comments for configured Facebook Page and Instagram Account.
+            Meta Graph & LinkedIn APIs: Ready to query likes & comments for configured Facebook, Instagram, and LinkedIn accounts.
           </div>
         </div>
       </div>
@@ -1699,11 +1758,12 @@
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
           <div>
             <h3 style="font-size: 1.25rem; font-weight: 800;">💬 Recent Posts, Likes & Comments</h3>
-            <p style="font-size: 0.8rem; color: var(--text-muted);">Real-time engagement breakdown from your Facebook Page and Instagram Account</p>
+            <p style="font-size: 0.8rem; color: var(--text-muted);">Real-time engagement breakdown from Facebook, Instagram, and LinkedIn</p>
           </div>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <div style="display: inline-flex; background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-pill); padding: 3px;">
               <button id="btnFilterAll" class="btn-spatial" style="padding: 4px 12px; font-size: 0.75rem; border-radius: var(--radius-pill); background: var(--primary-color); color: #fff;" onclick="filterAnalyticsFeed('all', this)">All</button>
+              <button id="btnFilterLi" class="btn-spatial" style="padding: 4px 12px; font-size: 0.75rem; border-radius: var(--radius-pill); background: transparent; color: var(--text-muted);" onclick="filterAnalyticsFeed('linkedin', this)">💼 LinkedIn Only</button>
               <button id="btnFilterIg" class="btn-spatial" style="padding: 4px 12px; font-size: 0.75rem; border-radius: var(--radius-pill); background: transparent; color: var(--text-muted);" onclick="filterAnalyticsFeed('instagram', this)">📸 Instagram Only</button>
               <button id="btnFilterFb" class="btn-spatial" style="padding: 4px 12px; font-size: 0.75rem; border-radius: var(--radius-pill); background: transparent; color: var(--text-muted);" onclick="filterAnalyticsFeed('facebook', this)">📘 Facebook Only</button>
             </div>
@@ -1765,6 +1825,14 @@
           <div class="form-group-spatial">
             <label>Instagram Account ID</label>
             <input type="text" id="cfgInstagramId" class="spatial-input" disabled>
+          </div>
+          <div class="form-group-spatial">
+            <label>LinkedIn Access Token</label>
+            <input type="text" id="cfgLinkedInToken" class="spatial-input" placeholder="Bearer Token" disabled>
+          </div>
+          <div class="form-group-spatial">
+            <label>LinkedIn Page ID (Optional for Org Page)</label>
+            <input type="text" id="cfgLinkedInPageId" class="spatial-input" placeholder="e.g. 12345678" disabled>
           </div>
         </div>
 
@@ -1920,6 +1988,7 @@
         
         const dotFb = document.getElementById('dotFb');
         const dotIg = document.getElementById('dotIg');
+        const dotLi = document.getElementById('dotLi');
         const dotTg = document.getElementById('dotTg');
 
         if (data.facebook && data.facebook.connected) {
@@ -1938,6 +2007,20 @@
         } else {
           dotIg.className = 'status-dot error';
           document.getElementById('badgeIgState').textContent = 'Offline';
+        }
+
+        if (dotLi) {
+          if (data.linkedin && data.linkedin.connected) {
+            dotLi.className = 'status-dot active';
+            const liNameEl = document.getElementById('statusLiName');
+            if (liNameEl) liNameEl.textContent = data.linkedin.name || 'Connected';
+            const liBadge = document.getElementById('badgeLiState');
+            if (liBadge) liBadge.textContent = 'Live';
+          } else {
+            dotLi.className = 'status-dot error';
+            const liBadge = document.getElementById('badgeLiState');
+            if (liBadge) liBadge.textContent = 'Offline';
+          }
         }
 
         if (data.telegram && data.telegram.connected) {
@@ -2210,9 +2293,10 @@
                 <span>${log.timestamp}</span>
               </div>
               <div style="font-size: 0.8rem; color: var(--text-primary);">${escapeHtml(log.message)}</div>
-              <div style="display: flex; gap: 10px; margin-top: 6px;">
+              <div style="display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap;">
                 ${log.fb_url ? `<a href="${log.fb_url}" target="_blank" style="font-size: 0.74rem; color: var(--primary-color); font-weight: 700; text-decoration: none;">View Facebook Post ↗</a>` : ''}
                 ${log.ig_url ? `<a href="${log.ig_url}" target="_blank" style="font-size: 0.74rem; color: var(--gold-accent); font-weight: 700; text-decoration: none;">View Instagram Post ↗</a>` : ''}
+                ${log.li_url ? `<a href="${log.li_url}" target="_blank" style="font-size: 0.74rem; color: #0077B5; font-weight: 700; text-decoration: none;">View LinkedIn Post ↗</a>` : ''}
               </div>
             </div>
           `).join('');
@@ -2237,6 +2321,7 @@
         const platforms = [];
         if (document.getElementById('chkStudioFb').checked) platforms.push('facebook');
         if (document.getElementById('chkStudioIg').checked) platforms.push('instagram');
+        if (document.getElementById('chkStudioLi') && document.getElementById('chkStudioLi').checked) platforms.push('linkedin');
 
         const res = await fetch('/api/run-today', {
           method: 'POST',
@@ -2257,7 +2342,7 @@
 
     async function runDirectPost() {
       if (!currentTodayItem) return showToast('No scheduled post staged.', false);
-      if (!confirm('Directly publish to Meta channels without waiting for Telegram approval?')) return;
+      if (!confirm('Directly publish to selected social channels without waiting for Telegram approval?')) return;
 
       const btn = document.getElementById('btnStudioDirect');
       const spin = document.getElementById('spinStudioDirect');
@@ -2269,6 +2354,7 @@
         const platforms = [];
         if (document.getElementById('chkStudioFb').checked) platforms.push('facebook');
         if (document.getElementById('chkStudioIg').checked) platforms.push('instagram');
+        if (document.getElementById('chkStudioLi') && document.getElementById('chkStudioLi').checked) platforms.push('linkedin');
 
         const res = await fetch('/api/run-today', {
           method: 'POST',
@@ -2340,8 +2426,21 @@
           document.getElementById('captionOptionB').value = data.opt_b || '';
           document.getElementById('editorAltTextPreview').textContent = data.alt_text || 'Generated Alt-Text';
           
-          updateMockContent(data.opt_a || data.caption);
-          showToast('Synthesized A/B Variations successfully!');
+          if (data.platform_captions) {
+            if (document.getElementById('captionTunedLi')) {
+              document.getElementById('captionTunedLi').value = data.platform_captions.linkedin || '';
+            }
+            if (document.getElementById('captionTunedIg')) {
+              document.getElementById('captionTunedIg').value = data.platform_captions.instagram || '';
+            }
+            if (document.getElementById('captionTunedFb')) {
+              document.getElementById('captionTunedFb').value = data.platform_captions.facebook || '';
+            }
+          }
+
+          // Show active caption in mock
+          syncMockForPlatform(currentPreviewPlatform);
+          showToast('Synthesized A/B & Platform-Tuned Captions successfully!');
         } else {
           showToast('Error: ' + (data.error || 'Failed'), false);
         }
@@ -2350,6 +2449,45 @@
       } finally {
         btn.disabled = false;
         spin.style.display = 'none';
+      }
+    }
+
+    let currentCaptionView = 'ab';
+    function switchCaptionView(mode) {
+      currentCaptionView = mode;
+      const btnAB = document.getElementById('btnTabOptAB');
+      const btnTuned = document.getElementById('btnTabOptTuned');
+      const viewAB = document.getElementById('viewCaptionsAB');
+      const viewTuned = document.getElementById('viewCaptionsTuned');
+
+      if (mode === 'ab') {
+        btnAB.className = 'btn-spatial btn-primary-3d';
+        btnTuned.className = 'btn-spatial btn-glass-3d';
+        viewAB.style.display = 'flex';
+        viewTuned.style.display = 'none';
+      } else {
+        btnAB.className = 'btn-spatial btn-glass-3d';
+        btnTuned.className = 'btn-spatial btn-primary-3d';
+        viewAB.style.display = 'none';
+        viewTuned.style.display = 'flex';
+      }
+      syncMockForPlatform(currentPreviewPlatform);
+    }
+
+    function syncMockForPlatform(platform) {
+      if (currentCaptionView === 'tuned') {
+        if (platform === 'linkedin') {
+          const val = document.getElementById('captionTunedLi') ? document.getElementById('captionTunedLi').value : '';
+          updateMockContent(val || document.getElementById('captionOptionA').value);
+        } else if (platform === 'instagram') {
+          const val = document.getElementById('captionTunedIg') ? document.getElementById('captionTunedIg').value : '';
+          updateMockContent(val || document.getElementById('captionOptionB').value);
+        } else if (platform === 'facebook') {
+          const val = document.getElementById('captionTunedFb') ? document.getElementById('captionTunedFb').value : '';
+          updateMockContent(val || document.getElementById('captionOptionA').value);
+        }
+      } else {
+        updateMockContent(document.getElementById('captionOptionA').value || document.getElementById('captionOptionB').value);
       }
     }
 
@@ -2365,6 +2503,7 @@
       if (platform === 'linkedin') meta.textContent = 'LinkedIn Member Post • Just now';
       if (platform === 'instagram') meta.textContent = 'Instagram Feed Container • Direct';
       if (platform === 'facebook') meta.textContent = 'Facebook Official Page Feed • Verified';
+      syncMockForPlatform(platform);
     }
 
     function copyToClipboard(id) {
@@ -2524,7 +2663,7 @@
         const res = await fetch('/api/credentials');
         const data = await res.json();
 
-        const ids = ['cfgTelegramToken', 'cfgTelegramChatId', 'cfgPageId', 'cfgInstagramId', 'cfgSheetUrl'];
+        const ids = ['cfgTelegramToken', 'cfgTelegramChatId', 'cfgPageId', 'cfgInstagramId', 'cfgLinkedInToken', 'cfgLinkedInPageId', 'cfgSheetUrl'];
         ids.forEach(id => {
           const el = document.getElementById(id);
           if (el) el.disabled = !data.is_admin;
@@ -2534,6 +2673,12 @@
         document.getElementById('cfgTelegramChatId').value = data.is_admin ? (data.telegram_chat_id || '') : '••••••••';
         document.getElementById('cfgPageId').value = data.is_admin ? (data.facebook_page_id || '') : '••••••••••••';
         document.getElementById('cfgInstagramId').value = data.is_admin ? (data.instagram_account_id || '') : '••••••••••••';
+        if (document.getElementById('cfgLinkedInToken')) {
+          document.getElementById('cfgLinkedInToken').value = data.is_admin ? (data.linkedin_token_masked || '') : '••••••••••••';
+        }
+        if (document.getElementById('cfgLinkedInPageId')) {
+          document.getElementById('cfgLinkedInPageId').value = data.is_admin ? (data.linkedin_page_id || '') : '••••••••';
+        }
         document.getElementById('cfgSheetUrl').value = data.is_admin ? (data.google_sheet_url || '') : 'https://docs.google.com/spreadsheets/d/••••';
       } catch (err) {
         console.error(err);
@@ -2542,7 +2687,40 @@
 
     async function saveCredentials() {
       if (!isLoggedIn) return showToast('Please login as admin first.', false);
-      showToast('Vault credentials updated in .env!');
+      const payload = {};
+      const tgToken = document.getElementById('cfgTelegramToken').value.trim();
+      const tgChat = document.getElementById('cfgTelegramChatId').value.trim();
+      const fbPage = document.getElementById('cfgPageId').value.trim();
+      const igId = document.getElementById('cfgInstagramId').value.trim();
+      const liToken = document.getElementById('cfgLinkedInToken') ? document.getElementById('cfgLinkedInToken').value.trim() : '';
+      const liPageId = document.getElementById('cfgLinkedInPageId') ? document.getElementById('cfgLinkedInPageId').value.trim() : '';
+      const sheetUrl = document.getElementById('cfgSheetUrl').value.trim();
+
+      if (tgToken && !tgToken.includes('•••')) payload.telegram_bot_token = tgToken;
+      if (tgChat && !tgChat.includes('•••')) payload.telegram_chat_id = tgChat;
+      if (fbPage && !fbPage.includes('•••')) payload.facebook_page_id = fbPage;
+      if (igId && !igId.includes('•••')) payload.instagram_account_id = igId;
+      if (liToken && !liToken.includes('•••')) payload.linkedin_token = liToken;
+      if (liPageId && !liPageId.includes('•••')) payload.linkedin_page_id = liPageId;
+      if (sheetUrl && !sheetUrl.includes('•••')) payload.google_sheet_url = sheetUrl;
+
+      try {
+        const res = await fetch('/api/credentials', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          showToast(data.message || 'Credentials updated successfully.');
+          checkConnection();
+          loadCredentials();
+        } else {
+          showToast(data.error || 'Failed to update credentials.', false);
+        }
+      } catch (err) {
+        showToast('Error saving credentials: ' + err.message, false);
+      }
     }
 
     // Upload Offline File
@@ -2582,6 +2760,7 @@
       currentAnalyticsFilter = platform;
       const btns = [
         { id: 'btnFilterAll', type: 'all' },
+        { id: 'btnFilterLi', type: 'linkedin' },
         { id: 'btnFilterIg', type: 'instagram' },
         { id: 'btnFilterFb', type: 'facebook' }
       ];
@@ -2619,20 +2798,41 @@
 
       feed.innerHTML = filtered.map(post => {
         const isFb = post.platform === 'facebook';
-        const badgeColor = isFb ? 'var(--primary-color)' : 'var(--gold-accent)';
-        const platformIcon = isFb ? '📘 Facebook' : '📸 Instagram';
+        const isLi = post.platform === 'linkedin';
+        let badgeColor = 'var(--gold-accent)';
+        let platformIcon = '📸 Instagram';
+        let platformName = 'Instagram';
+        if (isFb) {
+          badgeColor = 'var(--primary-color)';
+          platformIcon = '📘 Facebook';
+          platformName = 'Facebook';
+        } else if (isLi) {
+          badgeColor = '#0077B5';
+          platformIcon = '💼 LinkedIn';
+          platformName = 'LinkedIn';
+        }
 
         const formattedTime = post.created_time 
           ? new Date(post.created_time).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) 
           : '';
 
-        const commentsHtml = (post.recent_comments && post.recent_comments.length > 0)
-          ? post.recent_comments.map(c => `
-              <div style="background: var(--surface-raised); border-radius: var(--radius-sm); padding: 6px 10px; margin-top: 6px; font-size: 0.76rem;">
-                <b>${escapeHtml(c.from)}:</b> ${escapeHtml(c.text)}
-              </div>
-            `).join('')
-          : '<div style="font-size: 0.74rem; color: var(--text-dim); margin-top: 4px;">No recent comments yet.</div>';
+        let commentsHtml = '';
+        if (post.recent_comments && post.recent_comments.length > 0) {
+          commentsHtml = post.recent_comments.map(c => `
+            <div style="background: var(--surface-raised); border-radius: var(--radius-sm); padding: 6px 10px; margin-top: 6px; font-size: 0.76rem;">
+              <b>${escapeHtml(c.from)}:</b> ${escapeHtml(c.text)}
+            </div>
+          `).join('');
+        } else if (post.comments > 0) {
+          commentsHtml = `
+            <div style="background: rgba(24, 119, 242, 0.08); border-radius: var(--radius-sm); padding: 8px 12px; margin-top: 6px; font-size: 0.76rem; border: 1px solid rgba(24, 119, 242, 0.2); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+              <span style="color: var(--text-primary);">💬 <b>${post.comments} comments</b> received on ${platformName}</span>
+              ${post.permalink ? `<a href="${post.permalink}" target="_blank" style="color: ${badgeColor}; font-weight: 700; text-decoration: none;">View comments on ${platformName} ↗</a>` : ''}
+            </div>
+          `;
+        } else {
+          commentsHtml = '<div style="font-size: 0.74rem; color: var(--text-dim); margin-top: 4px;">No comments yet on this post.</div>';
+        }
 
         return `
           <div class="approval-card-3d" style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;">
@@ -2657,20 +2857,26 @@
 
                 <!-- Engagement pills -->
                 <div style="display: flex; gap: 14px; font-size: 0.8rem; font-weight: 700; align-items: center; flex-wrap: wrap;">
-                  <span style="color: #e25555; display: flex; align-items: center; gap: 4px;">
-                    ❤️ ${post.likes} <span style="font-weight: 500; font-size: 0.72rem; color: var(--text-muted);">likes</span>
-                  </span>
-                  <span style="color: #4a90e2; display: flex; align-items: center; gap: 4px;">
-                    💬 ${post.comments} <span style="font-weight: 500; font-size: 0.72rem; color: var(--text-muted);">comments</span>
-                  </span>
+                  ${post.platform === 'linkedin' && post.likes === 0 && post.comments === 0 ? `
+                    <span style="color: var(--text-muted); font-size: 0.74rem; display: flex; align-items: center; gap: 4px; background: rgba(0, 119, 181, 0.1); padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid rgba(0, 119, 181, 0.25);">
+                      💼 LinkedIn Live Post Tracked
+                    </span>
+                  ` : `
+                    <span style="color: #e25555; display: flex; align-items: center; gap: 4px;">
+                      ❤️ ${post.likes} <span style="font-weight: 500; font-size: 0.72rem; color: var(--text-muted);">likes</span>
+                    </span>
+                    <span style="color: #4a90e2; display: flex; align-items: center; gap: 4px;">
+                      💬 ${post.comments} <span style="font-weight: 500; font-size: 0.72rem; color: var(--text-muted);">comments</span>
+                    </span>
+                  `}
                   ${post.shares > 0 ? `
                     <span style="color: var(--gold-accent); display: flex; align-items: center; gap: 4px;">
                       🔄 ${post.shares} <span style="font-weight: 500; font-size: 0.72rem; color: var(--text-muted);">shares</span>
                     </span>
                   ` : ''}
                   ${post.permalink ? `
-                    <a href="${post.permalink}" target="_blank" style="font-size: 0.76rem; color: var(--gold-accent); text-decoration: none; margin-left: auto;">
-                      Open Post ↗
+                    <a href="${post.permalink}" target="_blank" style="font-size: 0.76rem; color: ${badgeColor}; text-decoration: none; margin-left: auto; font-weight: 700;">
+                      View on ${platformName} ↗
                     </a>
                   ` : ''}
                 </div>
@@ -2714,35 +2920,46 @@
           document.getElementById('metricTotalComments').textContent = (s.total_comments || 0).toLocaleString();
           document.getElementById('metricTotalEngagedPosts').textContent = (s.total_posts || 0).toLocaleString();
 
-          document.getElementById('metricLikesBreakdown').textContent = `FB: ${s.facebook.likes || 0} | IG: ${s.instagram.likes || 0}`;
-          document.getElementById('metricCommentsBreakdown').textContent = `FB: ${s.facebook.comments || 0} | IG: ${s.instagram.comments || 0}`;
+          document.getElementById('metricLikesBreakdown').textContent = `FB: ${s.facebook.likes || 0} | IG: ${s.instagram.likes || 0} | LI: ${(s.linkedin && s.linkedin.likes) || 0}`;
+          document.getElementById('metricCommentsBreakdown').textContent = `FB: ${s.facebook.comments || 0} | IG: ${s.instagram.comments || 0} | LI: ${(s.linkedin && s.linkedin.comments) || 0}`;
 
           // Channel bars
           const fbCount = s.facebook.posts_count || 0;
           const igCount = s.instagram.posts_count || 0;
-          const totalCount = fbCount + igCount || 1;
+          const liCount = (s.linkedin && s.linkedin.posts_count) || 0;
+          const totalCount = fbCount + igCount + liCount || 1;
           const fbPct = Math.round((fbCount / totalCount) * 100);
-          const igPct = 100 - fbPct;
+          const igPct = Math.round((igCount / totalCount) * 100);
+          const liPct = Math.max(0, 100 - fbPct - igPct);
 
           const barFb = document.getElementById('barFb');
           const barIg = document.getElementById('barIg');
+          const barLi = document.getElementById('barLi');
           const lblFb = document.getElementById('labelFbCount');
           const lblIg = document.getElementById('labelIgCount');
+          const lblLi = document.getElementById('labelLiCount');
 
           if (barFb) barFb.style.width = fbPct + '%';
           if (barIg) barIg.style.width = igPct + '%';
+          if (barLi) barLi.style.width = liPct + '%';
           if (lblFb) lblFb.textContent = fbPct + '%';
           if (lblIg) lblIg.textContent = igPct + '%';
+          if (lblLi) lblLi.textContent = liPct + '%';
 
           // Error/Status banner
           const statusEl = document.getElementById('analyticsPlatformErrors');
           if (statusEl) {
             let notes = [];
             if (s.facebook.error) notes.push(`⚠️ Facebook: ${escapeHtml(s.facebook.error)}`);
-            else notes.push(`✅ Facebook Page connected (${fbCount} posts fetched)`);
+            else notes.push(`✅ Facebook Page connected (${fbCount} posts, ${s.facebook.likes || 0} likes, ${s.facebook.comments || 0} comments tracked)`);
 
             if (s.instagram.error) notes.push(`⚠️ Instagram: ${escapeHtml(s.instagram.error)}`);
-            else notes.push(`✅ Instagram connected (${igCount} posts fetched)`);
+            else notes.push(`✅ Instagram connected (${igCount} posts, ${s.instagram.likes || 0} likes, ${s.instagram.comments || 0} comments tracked)`);
+
+            if (s.linkedin) {
+              if (s.linkedin.error) notes.push(`⚠️ LinkedIn: ${escapeHtml(s.linkedin.error)}`);
+              else notes.push(`✅ LinkedIn connected (${liCount} posts tracked)`);
+            }
 
             statusEl.innerHTML = notes.map(n => `<div style="margin-bottom: 4px;">${n}</div>`).join('');
           }

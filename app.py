@@ -125,7 +125,11 @@ def get_config():
         "admin_password": os.getenv("ADMIN_PASSWORD", "admin123").strip(),
         "telegram_token": os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
         "telegram_chat_id": os.getenv("TELEGRAM_CHAT_ID", "").strip(),
-        "daily_post_time": os.getenv("DAILY_POST_TIME", "09:00").strip()
+        "daily_post_time": os.getenv("DAILY_POST_TIME", "09:00").strip(),
+        "linkedin_token": os.getenv("LINKEDIN_ACCESS_TOKEN", "").strip(),
+        "linkedin_client_id": os.getenv("LINKEDIN_CLIENT_ID", "").strip(),
+        "linkedin_client_secret": os.getenv("LINKEDIN_CLIENT_SECRET", "").strip(),
+        "linkedin_page_id": os.getenv("LINKEDIN_PAGE_ID", "").strip()
     }
 
 
@@ -334,16 +338,60 @@ def fetch_sheet_calendar():
         return cached_calendar, f"Failed to fetch sheet: {str(e)}"
 
 
+def clean_human_caption(text, fallback_topic=""):
+    """
+    Strips raw AI artifacts from final caption before publishing:
+    - Removes markdown asterisks (*, **) completely.
+    - Removes hyphens (-), bullets (•), and em dashes (—) used as list formatting or AI dashes.
+    - Ensures 3-6 trending SEO hashtags exist on ALL platforms (LinkedIn, Facebook, Instagram).
+    """
+    if not text:
+        return ""
+
+    # 1. Strip markdown asterisks completely (*bold*, **headers**)
+    cleaned = text.replace("*", "")
+
+    # 2. Replace em-dashes and en-dashes with natural spacing or commas
+    cleaned = cleaned.replace("—", " ").replace("–", " ")
+
+    # 3. Clean leading hyphens/bullets on lines (e.g. '- Item', ' - Item', '• Item')
+    cleaned = re.sub(r'^[ \t]*-[ \t]+', '', cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r'^[ \t]*•[ \t]+', '', cleaned, flags=re.MULTILINE)
+
+    # 4. Remove standalone AI hyphens between words: 'Concept - detail' -> 'Concept, detail'
+    cleaned = re.sub(r'\s+-\s+', ', ', cleaned)
+
+    # 5. Collapse duplicate blank lines and trailing whitespace
+    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
+
+    # 6. Ensure high-relevance hashtags are guaranteed on ALL platforms
+    existing_tags = re.findall(r'#\w+', cleaned)
+    if len(existing_tags) < 3 and fallback_topic:
+        clean_words = [re.sub(r'[^A-Za-z0-9]', '', w) for w in fallback_topic.split()]
+        valid_words = [w.capitalize() for w in clean_words if len(w) >= 3 and not w.isdigit()]
+        extra_tags = [f'#{w}' for w in valid_words[:4]]
+        for fallback in ['#Leadership', '#Innovation', '#TechTrends', '#Productivity']:
+            if len(extra_tags) < 4 and fallback not in extra_tags:
+                extra_tags.append(fallback)
+        tag_str = ' '.join(extra_tags)
+        cleaned = f"{cleaned}\n\n{tag_str}" if tag_str else cleaned
+
+    return cleaned
+
+
 def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None):
     """
-    Generate TWO distinct A/B caption variations using Mistral AI:
-    Option A: Engagement & Story hook (questions, curiosity, discussion).
-    Option B: Educational breakdown (bullet points, takeaways, save/share).
+    Generate tailored captions for Facebook, Instagram, and LinkedIn as well as A/B variations:
+    - Option A: Curiosity story hook
+    - Option B: Value breakdown & takeaways
+    - linkedin: Professional, insightful, structured line breaks, 3-5 industry hashtags
+    - instagram: Hooky, emoji-friendly, save/share CTA, 5-8 discoverability hashtags
+    - facebook: Conversational, community discussion question, 3-5 hashtags
     """
     config = get_config()
     api_key = config["mistral_key"]
     if not api_key:
-        return None, None, "MISTRAL_API_KEY is not configured."
+        return None, None, "MISTRAL_API_KEY is not configured.", {}
 
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -353,13 +401,22 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None):
     rules_to_use = custom_rules if custom_rules else get_rulebook()
 
     user_instructions = (
-        f"You are a professional social media manager. Generate TWO distinct high-converting social media caption variations for the topic: '{topic}'.\n"
-        f"Context/Focus: {extra_prompt if extra_prompt else 'None'}\n\n"
-        f"Global Prompt Guidelines:\n{rules_to_use}\n\n"
-        "Return a JSON object with exactly two keys:\n"
-        "1. 'option_a': A curiosity-driven story hook asking an intriguing question to trigger comments and conversations.\n"
-        "2. 'option_b': An educational, value-packed breakdown with numbered or bulleted takeaways and a save/share call to action.\n"
-        "Both options must include 5 trending SEO hashtags. Return ONLY JSON."
+        f"You are a top-tier social media strategist and SEO search discoverability specialist.\n"
+        f"Generate high-engagement, SEO-optimized, trending social media captions for the topic: '{topic}'.\n"
+        f"Visual Context/Focus: {extra_prompt if extra_prompt else 'None'}\n\n"
+        "### CRITICAL SEO & FORMATTING RULES:\n"
+        "- Naturally weave high-intent search keywords related to the topic in the first 2 lines so the platform search algorithms index the post.\n"
+        "- Write like an authentic human creator.\n"
+        "- MANDATORY: Include 3 to 6 trending, high-relevance hashtags at the bottom for EVERY platform (Facebook, LinkedIn, and Instagram).\n"
+        "- Strictly DO NOT use markdown asterisks (*), hyphens (-), or em dashes (—) for formatting or lists.\n\n"
+        f"Additional Guidelines:\n{rules_to_use}\n\n"
+        "Return a valid JSON object with EXACTLY the following keys:\n"
+        "1. 'option_a': Curiosity hook & conversation starter with 5 trending SEO hashtags at the bottom.\n"
+        "2. 'option_b': Step-by-step or insight breakdown with 5 targeted SEO hashtags at the bottom.\n"
+        "3. 'linkedin': Professional industry insight for LinkedIn search index. Clean paragraphs, human tone, discussion question, and 3-5 trending professional hashtags at the bottom.\n"
+        "4. 'instagram': High-converting Instagram caption. Hook in the first 80 characters, natural emojis, save/share CTA, and 6-8 trending hashtags at the bottom.\n"
+        "5. 'facebook': Conversational Facebook community post. Friendly tone, asking readers their thoughts in comments, with 3-5 trending hashtags at the bottom.\n"
+        "Return ONLY the raw JSON object without markdown formatting or code fences."
     )
 
     payload = {
@@ -367,34 +424,42 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None):
         "messages": [{"role": "user", "content": user_instructions}],
         "response_format": {"type": "json_object"},
         "temperature": 0.7,
-        "max_tokens": 700
+        "max_tokens": 950
     }
 
     try:
-        response = requests.post("https://api.mistral.ai/v1/chat/completions", headers=headers, json=payload, timeout=25)
+        response = requests.post("https://api.mistral.ai/v1/chat/completions", headers=headers, json=payload, timeout=28)
         data = response.json()
         if response.status_code == 200 and "choices" in data:
             raw_content = data["choices"][0]["message"]["content"].strip()
             parsed = json.loads(raw_content)
-            
-            # Extract option a & b
-            opt_a = parsed.get("option_a")
-            if isinstance(opt_a, dict):
-                opt_a = opt_a.get("caption", str(opt_a))
-            opt_b = parsed.get("option_b")
-            if isinstance(opt_b, dict):
-                opt_b = opt_b.get("caption", str(opt_b))
 
-            return opt_a, opt_b, None
+            def _clean(val):
+                if isinstance(val, dict):
+                    raw = val.get("caption", val.get("text", str(val)))
+                else:
+                    raw = str(val) if val else ""
+                return clean_human_caption(raw, topic)
+
+            opt_a = _clean(parsed.get("option_a"))
+            opt_b = _clean(parsed.get("option_b"))
+
+            platform_tuned = {
+                "linkedin": _clean(parsed.get("linkedin")) or opt_a,
+                "instagram": _clean(parsed.get("instagram")) or opt_b,
+                "facebook": _clean(parsed.get("facebook")) or opt_a
+            }
+
+            return opt_a, opt_b, None, platform_tuned
         else:
             err_msg = data.get("message", response.text)
-            return None, None, f"Mistral API error: {err_msg}"
+            return None, None, f"Mistral API error: {err_msg}", {}
     except Exception as e:
-        return None, None, f"Mistral request failed: {str(e)}"
+        return None, None, f"Mistral request failed: {str(e)}", {}
 
 
 def generate_ai_caption(topic, extra_prompt="", custom_rules=None):
-    opt_a, opt_b, err = generate_ai_caption_variations(topic, extra_prompt, custom_rules)
+    opt_a, opt_b, err, _ = generate_ai_caption_variations(topic, extra_prompt, custom_rules)
     if opt_a:
         return opt_a, None
     return None, err
@@ -545,6 +610,114 @@ def publish_to_instagram(caption, image_url, alt_text=None):
         return False, None, f"Instagram API error: {str(e)}"
 
 
+def publish_to_linkedin(caption, image_url=None, alt_text=None):
+    """
+    Publish to LinkedIn Profile / Organization feed using LinkedIn UGC Posts API.
+    Supports text captions and image uploads.
+    """
+    config = get_config()
+    token = config["linkedin_token"]
+    if not token:
+        return False, None, "Missing LINKEDIN_ACCESS_TOKEN in configuration."
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "X-Restli-Protocol-Version": "2.0.0"
+    }
+
+    # Determine author URN (either page/org ID or authenticated member person URN)
+    page_id = config.get("linkedin_page_id")
+    if page_id:
+        author_urn = f"urn:li:organization:{page_id}"
+    else:
+        try:
+            user_res = requests.get("https://api.linkedin.com/v2/userinfo", headers=headers, timeout=12)
+            if user_res.status_code == 200:
+                sub = user_res.json().get("sub")
+                author_urn = f"urn:li:person:{sub}"
+            else:
+                return False, None, f"LinkedIn user auth failed ({user_res.status_code}): {user_res.text}"
+        except Exception as e:
+            return False, None, f"LinkedIn connection error: {str(e)}"
+
+    asset_urn = None
+
+    # Handle image upload if provided
+    if image_url:
+        try:
+            img_res = requests.get(image_url, timeout=25)
+            if img_res.status_code == 200 and len(img_res.content) > 500:
+                # 1. Register upload
+                reg_payload = {
+                    "registerUploadRequest": {
+                        "recipes": ["urn:li:digitalmediaRecipe:feedshare-image"],
+                        "owner": author_urn,
+                        "serviceRelationships": [{
+                            "relationshipType": "OWNER",
+                            "identifier": "urn:li:userGeneratedContent"
+                        }]
+                    }
+                }
+                reg_res = requests.post("https://api.linkedin.com/v2/assets?action=registerUpload", headers=headers, json=reg_payload, timeout=20)
+                if reg_res.status_code == 200:
+                    reg_data = reg_res.json().get("value", {})
+                    asset_urn = reg_data.get("asset")
+                    upload_url = reg_data.get("uploadMechanism", {}).get("com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest", {}).get("uploadUrl")
+                    if upload_url:
+                        # 2. Upload the raw image bytes
+                        up_res = requests.put(upload_url, data=img_res.content, headers={"Authorization": f"Bearer {token}"}, timeout=30)
+                        if up_res.status_code not in (200, 201):
+                            print(f"LinkedIn image upload warning ({up_res.status_code}), continuing with text post")
+                            asset_urn = None
+                else:
+                    print("LinkedIn register upload error:", reg_res.text)
+        except Exception as e:
+            print("LinkedIn image processing warning:", e)
+
+    # Build UGC Post Payload
+    if asset_urn:
+        share_content = {
+            "shareCommentary": {"text": caption},
+            "shareMediaCategory": "IMAGE",
+            "media": [
+                {
+                    "status": "READY",
+                    "description": {"text": alt_text or "Automated social infographic"},
+                    "media": asset_urn,
+                    "title": {"text": (caption.split("\n")[0])[:100]}
+                }
+            ]
+        }
+    else:
+        share_content = {
+            "shareCommentary": {"text": caption},
+            "shareMediaCategory": "NONE"
+        }
+
+    post_payload = {
+        "author": author_urn,
+        "lifecycleState": "PUBLISHED",
+        "specificContent": {
+            "com.linkedin.ugc.ShareContent": share_content
+        },
+        "visibility": {
+            "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC"
+        }
+    }
+
+    try:
+        pub_res = requests.post("https://api.linkedin.com/v2/ugcPosts", headers=headers, json=post_payload, timeout=25)
+        if pub_res.status_code in (200, 201):
+            post_urn = pub_res.json().get("id")
+            # Construct public link
+            public_url = f"https://www.linkedin.com/feed/update/{post_urn}/"
+            return True, post_urn, public_url
+        else:
+            return False, None, f"LinkedIn publish failed ({pub_res.status_code}): {pub_res.text}"
+    except Exception as e:
+        return False, None, f"LinkedIn API request error: {str(e)}"
+
+
 # --- TELEGRAM APPROVAL BOT INTEGRATION ---
 
 def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platforms, alt_text=""):
@@ -633,9 +806,9 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
         return False, f"Telegram send failed: {str(e)}"
 
 
-def perform_actual_publishing(target_item, caption, platforms, alt_text=None):
+def perform_actual_publishing(target_item, caption, platforms, alt_text=None, platform_captions=None):
     """
-    Publish to Meta (Facebook / Instagram) once approved with SEO Alt-Text.
+    Publish to Meta (Facebook / Instagram) and LinkedIn with platform-specific captions if available.
     """
     global publish_logs
     now_ist = datetime.datetime.now(IST)
@@ -644,17 +817,31 @@ def perform_actual_publishing(target_item, caption, platforms, alt_text=None):
 
     do_fb = "facebook" in platforms
     do_ig = "instagram" in platforms
+    do_li = "linkedin" in platforms
+
+    p_caps = platform_captions if isinstance(platform_captions, dict) else {}
+
+    raw_fb = p_caps.get("facebook") or caption
+    raw_ig = p_caps.get("instagram") or caption
+    raw_li = p_caps.get("linkedin") or caption
+
+    # Enforce clean human formatting and hashtags on all final published copy
+    fb_caption = clean_human_caption(raw_fb, topic)
+    ig_caption = clean_human_caption(raw_ig, topic)
+    li_caption = clean_human_caption(raw_li, topic)
 
     config = get_config()
     fb_url = None
     ig_url = None
+    li_url = None
     fb_result = None
     ig_result = None
+    li_result = None
     messages = []
     overall_success = False
 
     if do_fb:
-        fb_success, fb_id, fb_err = publish_to_facebook(caption, image_link, alt_text=alt_text)
+        fb_success, fb_id, fb_err = publish_to_facebook(fb_caption, image_link, alt_text=alt_text)
         if fb_success:
             fb_result = fb_id
             overall_success = True
@@ -664,7 +851,7 @@ def perform_actual_publishing(target_item, caption, platforms, alt_text=None):
             messages.append(f"Facebook Error: {fb_err}")
 
     if do_ig:
-        ig_success, ig_id, ig_link = publish_to_instagram(caption, image_link, alt_text=alt_text)
+        ig_success, ig_id, ig_link = publish_to_instagram(ig_caption, image_link, alt_text=alt_text)
         if ig_success:
             ig_result = ig_id
             ig_url = ig_link
@@ -672,6 +859,16 @@ def perform_actual_publishing(target_item, caption, platforms, alt_text=None):
             messages.append(f"Instagram: {ig_id}" + (f" ({ig_link})" if ig_link else ""))
         else:
             messages.append(f"Instagram Error: {ig_link or ig_id or 'Failed'}")
+
+    if do_li:
+        li_success, li_id, li_link = publish_to_linkedin(li_caption, image_link, alt_text=alt_text)
+        if li_success:
+            li_result = li_id
+            li_url = li_link
+            overall_success = True
+            messages.append(f"LinkedIn: {li_id}")
+        else:
+            messages.append(f"LinkedIn Error: {li_id or li_link or 'Failed'}")
 
     steps = [
         {"step": 1, "name": "Content Ingestion", "desc": f"Topic '{topic}' approved", "status": "completed"},
@@ -687,8 +884,10 @@ def perform_actual_publishing(target_item, caption, platforms, alt_text=None):
         "topic": topic,
         "fb_post_id": fb_result,
         "ig_post_id": ig_result,
+        "li_post_id": li_result,
         "fb_url": fb_url,
         "ig_url": ig_url,
+        "li_url": li_url,
         "caption": caption,
         "media_link": image_link,
         "steps": steps,
@@ -786,7 +985,13 @@ def handle_telegram_callback(callback_data, callback_id, message_id, chat_id, us
         # 3. BACKGROUND ASYNC PUBLISHER: Keeps polling loop free and non-blocking
         def _publish_worker():
             try:
-                log_res = perform_actual_publishing(req["item"], caption_to_use, req["platforms"], alt_text=req.get("alt_text"))
+                log_res = perform_actual_publishing(
+                    req["item"],
+                    caption_to_use,
+                    req["platforms"],
+                    alt_text=req.get("alt_text"),
+                    platform_captions=req.get("platform_captions")
+                )
                 req["status"] = "APPROVED"
                 save_pending_approvals(pending_approvals)
 
@@ -796,6 +1001,9 @@ def handle_telegram_callback(callback_data, callback_id, message_id, chat_id, us
                 if log_res.get("ig_post_id"):
                     ig_link_text = f"[View on Instagram]({log_res['ig_url']})" if log_res.get("ig_url") else f"`{log_res['ig_post_id']}`"
                     destinations.append(f"• *Instagram:* {ig_link_text}")
+                if log_res.get("li_post_id"):
+                    li_link_text = f"[View on LinkedIn]({log_res['li_url']})" if log_res.get("li_url") else f"`{log_res['li_post_id']}`"
+                    destinations.append(f"• *LinkedIn:* {li_link_text}")
 
                 dest_text = "\n".join(destinations) if destinations else f"_{log_res['message']}_"
 
@@ -977,8 +1185,10 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
             platforms.append("facebook")
         if "instagram" in platforms_str:
             platforms.append("instagram")
+        if "linkedin" in platforms_str:
+            platforms.append("linkedin")
         if not platforms:
-            platforms = ["facebook", "instagram"]
+            platforms = ["facebook", "instagram", "linkedin"]
 
     # Track flow execution steps for the UI
     time_desc = f" at {item_time} IST" if item_time else ""
@@ -986,8 +1196,8 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
         {"step": 1, "name": "Content Ingestion", "desc": f"Matched topic '{topic}'{time_desc} from calendar", "status": "completed"}
     ]
 
-    # Generate A/B caption variations & SEO Alt-Text
-    opt_a, opt_b, err = generate_ai_caption_variations(topic, prompt_guidance)
+    # Generate A/B caption variations & platform-tuned versions
+    opt_a, opt_b, err, platform_tuned = generate_ai_caption_variations(topic, prompt_guidance)
     if err:
         steps.append({"step": 2, "name": "AI Caption Generation", "desc": f"Failed: {err}", "status": "failed"})
         log_entry = {
@@ -1000,7 +1210,7 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
         publish_logs.insert(0, log_entry)
         return log_entry
 
-    steps.append({"step": 2, "name": "AI Caption Generation", "desc": "Synthesized Option A & Option B variations adhering to Rule Book", "status": "completed"})
+    steps.append({"step": 2, "name": "AI Caption Generation", "desc": "Synthesized Option A & Option B + Platform-Tuned Captions (LinkedIn, Instagram, Facebook)", "status": "completed"})
 
     # Generate SEO Alt-Text if image is attached
     if image_link:
@@ -1022,6 +1232,7 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
             "caption": opt_a,
             "opt_a": opt_a,
             "opt_b": opt_b,
+            "platform_captions": platform_tuned,
             "alt_text": alt_text,
             "media_link": image_link,
             "platforms": platforms,
@@ -1054,7 +1265,7 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
 
     # Direct publishing if Telegram is not configured or bypassed
     steps.append({"step": 4, "name": "Approval Bypass", "desc": "Direct publish mode requested", "status": "completed"})
-    pub_res = perform_actual_publishing(target_item, opt_a, platforms, alt_text=alt_text)
+    pub_res = perform_actual_publishing(target_item, opt_a, platforms, alt_text=alt_text, platform_captions=platform_tuned)
     if pub_res.get("success"):
         steps.append({"step": 5, "name": "Social Channel Publication", "desc": f"Live on {', '.join(platforms).capitalize()}", "status": "completed"})
     else:
@@ -1301,7 +1512,9 @@ def manage_credentials():
             "mistral_api_key_masked": masked_mistral,
             "google_sheet_url": cfg["sheet_url"],
             "telegram_bot_token_masked": masked_tg_token,
-            "telegram_chat_id": cfg["telegram_chat_id"]
+            "telegram_chat_id": cfg["telegram_chat_id"],
+            "linkedin_token_masked": (cfg["linkedin_token"][:8] + "..." + cfg["linkedin_token"][-6:]) if len(cfg["linkedin_token"]) > 16 else "",
+            "linkedin_page_id": cfg["linkedin_page_id"]
         })
 
     if not is_admin:
@@ -1319,6 +1532,12 @@ def manage_credentials():
         updates["FACEBOOK_PAGE_ACCESS_TOKEN"] = data["facebook_page_token"].strip()
     if data.get("instagram_account_id"):
         updates["INSTAGRAM_ACCOUNT_ID"] = data["instagram_account_id"].strip()
+    if data.get("linkedin_token"):
+        updates["LINKEDIN_ACCESS_TOKEN"] = data["linkedin_token"].strip()
+    if data.get("linkedin_page_id") is not None:
+        updates["LINKEDIN_PAGE_ID"] = data["linkedin_page_id"].strip()
+    if data.get("mistral_api_key"):
+        updates["MISTRAL_API_KEY"] = data["mistral_api_key"].strip()
     if data.get("mistral_api_key"):
         updates["MISTRAL_API_KEY"] = data["mistral_api_key"].strip()
     if data.get("google_sheet_url"):
@@ -1447,7 +1666,7 @@ def generate_preview():
     if not topic:
         return jsonify({"success": False, "error": "Topic is required."}), 400
 
-    opt_a, opt_b, err = generate_ai_caption_variations(topic, prompt_guidance, custom_rules)
+    opt_a, opt_b, err, platform_tuned = generate_ai_caption_variations(topic, prompt_guidance, custom_rules)
     if err:
         return jsonify({"success": False, "error": err}), 400
 
@@ -1457,6 +1676,7 @@ def generate_preview():
         "caption": opt_a,
         "opt_a": opt_a,
         "opt_b": opt_b,
+        "platform_captions": platform_tuned,
         "alt_text": alt_text
     })
 
@@ -1525,11 +1745,46 @@ def check_connection():
         except Exception:
             pass
 
+    # LinkedIn
+    li_ok = False
+    li_name = None
+    li_scope = None
+    li_token = config.get("linkedin_token")
+    if li_token:
+        try:
+            li_headers = {
+                "Authorization": f"Bearer {li_token}",
+                "X-Restli-Protocol-Version": "2.0.0"
+            }
+            li_res = requests.get("https://api.linkedin.com/v2/userinfo", headers=li_headers, timeout=8)
+            if li_res.status_code == 200:
+                li_data = li_res.json()
+                li_ok = True
+                li_name = li_data.get("name") or "Pratham Agarkar"
+
+            # Check introspect if client credentials available
+            client_id = config.get("linkedin_client_id")
+            client_secret = config.get("linkedin_client_secret")
+            if client_id and client_secret:
+                try:
+                    introspect_res = requests.post(
+                        "https://www.linkedin.com/oauth/v2/introspectToken",
+                        data={"client_id": client_id, "client_secret": client_secret, "token": li_token},
+                        timeout=5
+                    )
+                    if introspect_res.status_code == 200:
+                        li_scope = introspect_res.json().get("scope", "")
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
     return jsonify({
         "success": True,
         "facebook": {"connected": fb_ok, "page_id": page_id, "page_name": fb_name},
         "instagram": {"connected": ig_ok, "account_id": ig_id, "username": ig_user, "name": ig_name},
-        "telegram": {"connected": tg_ok, "bot_username": tg_bot_name}
+        "telegram": {"connected": tg_ok, "bot_username": tg_bot_name},
+        "linkedin": {"connected": li_ok, "name": li_name, "scope": li_scope}
     })
 
 
@@ -1605,7 +1860,13 @@ def perform_approval_action():
 
         # Execute publish asynchronously
         def _bg_publish():
-            perform_actual_publishing(req["item"], cap, req["platforms"], alt_text=req.get("alt_text"))
+            perform_actual_publishing(
+                req["item"],
+                cap,
+                req["platforms"],
+                alt_text=req.get("alt_text"),
+                platform_captions=req.get("platform_captions")
+            )
         threading.Thread(target=_bg_publish, daemon=True).start()
 
         return jsonify({"success": True, "message": f"Approved {chosen}! Publishing queued to {', '.join(req['platforms'])}."})
@@ -1634,14 +1895,14 @@ def get_social_analytics():
     fb_error = None
     ig_error = None
 
-    # Fetch Facebook Page posts + likes + comments
+    # Fetch Facebook Page posts + likes + comments in a single batch request
     if page_id and page_token:
         try:
-            fb_fields = "id,message,created_time,full_picture,permalink_url,reactions.summary(true),likes.summary(true),shares"
+            fb_fields = "id,message,created_time,full_picture,permalink_url,reactions.summary(true),likes.summary(true),comments.summary(true).limit(5){id,from,message},shares"
             fb_res = requests.get(
                 f"{GRAPH_API_BASE}/{page_id}/posts",
-                params={"fields": fb_fields, "limit": 25, "access_token": page_token},
-                timeout=12
+                params={"fields": fb_fields, "limit": 20, "access_token": page_token},
+                timeout=10
             )
             fb_json = fb_res.json()
             if fb_res.status_code == 200 and "data" in fb_json:
@@ -1652,25 +1913,15 @@ def get_social_analytics():
                     total_fb_engagement = max(reactions_cnt, likes_cnt)
                     shares_cnt = p.get("shares", {}).get("count", 0)
 
-                    # Gracefully attempt comments retrieval without failing the post
-                    comments_cnt = 0
+                    comments_obj = p.get("comments", {})
+                    comments_cnt = comments_obj.get("summary", {}).get("total_count", len(comments_obj.get("data", [])))
+                    
                     top_comments = []
-                    try:
-                        c_res = requests.get(
-                            f"{GRAPH_API_BASE}/{post_id}/comments",
-                            params={"summary": "true", "limit": 5, "access_token": page_token},
-                            timeout=4
-                        )
-                        if c_res.status_code == 200:
-                            c_json = c_res.json()
-                            comments_cnt = c_json.get("summary", {}).get("total_count", len(c_json.get("data", [])))
-                            for c in c_json.get("data", []):
-                                sender = c.get("from", {}).get("name") or "User"
-                                msg = c.get("message", "")
-                                if msg:
-                                    top_comments.append({"from": sender, "text": msg})
-                    except Exception:
-                        pass
+                    for c in comments_obj.get("data", [])[:5]:
+                        sender = c.get("from", {}).get("name") or "User"
+                        msg = c.get("message", "")
+                        if msg:
+                            top_comments.append({"from": sender, "text": msg})
 
                     fb_posts.append({
                         "id": post_id,
@@ -1735,14 +1986,114 @@ def get_social_analytics():
     total_ig_likes = sum(p["likes"] for p in ig_posts)
     total_ig_comments = sum(p["comments"] for p in ig_posts)
 
-    all_posts = sorted(fb_posts + ig_posts, key=lambda x: x.get("created_time") or "", reverse=True)
+    # Fetch LinkedIn posts + stats if token configured
+    li_posts = []
+    li_error = None
+    li_token = config.get("linkedin_token")
+    if li_token:
+        try:
+            li_headers = {
+                "Authorization": f"Bearer {li_token}",
+                "X-Restli-Protocol-Version": "2.0.0"
+            }
+            li_page_id = config.get("linkedin_page_id")
+            author_urn = None
+            if li_page_id:
+                author_urn = f"urn:li:organization:{li_page_id}"
+            else:
+                user_res = requests.get("https://api.linkedin.com/v2/userinfo", headers=li_headers, timeout=8)
+                if user_res.status_code == 200:
+                    sub = user_res.json().get("sub")
+                    author_urn = f"urn:li:person:{sub}"
+
+            if author_urn:
+                ugc_url = f"https://api.linkedin.com/v2/ugcPosts?q=authors&authors=List({requests.utils.quote(author_urn)})&count=15"
+                ugc_res = requests.get(ugc_url, headers=li_headers, timeout=10)
+                if ugc_res.status_code == 200:
+                    ugc_data = ugc_res.json().get("elements", [])
+                    for post in ugc_data:
+                        urn = post.get("id", "")
+                        spec = post.get("specificContent", {}).get("com.linkedin.ugc.ShareContent", {})
+                        commentary = spec.get("shareCommentary", {}).get("text", "")
+                        created_ms = post.get("created", {}).get("time", 0)
+                        created_time_str = datetime.datetime.fromtimestamp(created_ms / 1000.0, tz=IST).isoformat() if created_ms else ""
+
+                        media_url = None
+                        media_items = spec.get("media", [])
+                        if media_items:
+                            media_url = media_items[0].get("originalUrl")
+
+                        # Attempt social metadata (reactions/comments count)
+                        likes_cnt = 0
+                        comments_cnt = 0
+                        try:
+                            stats_res = requests.get(
+                                f"https://api.linkedin.com/v2/socialMetadata/{requests.utils.quote(urn)}",
+                                headers=li_headers,
+                                timeout=5
+                            )
+                            if stats_res.status_code == 200:
+                                sm = stats_res.json()
+                                likes_cnt = sm.get("reactionSummaries", {}).get("LIKE", {}).get("count", 0)
+                                comments_cnt = sm.get("commentSummary", {}).get("count", 0)
+                        except Exception:
+                            pass
+
+                        li_posts.append({
+                            "id": urn,
+                            "platform": "linkedin",
+                            "message": commentary or "No commentary text",
+                            "created_time": created_time_str,
+                            "image_url": media_url,
+                            "permalink": f"https://www.linkedin.com/feed/update/{urn}",
+                            "likes": likes_cnt,
+                            "comments": comments_cnt,
+                            "shares": 0,
+                            "recent_comments": []
+                        })
+                else:
+                    # Provide informative note if UGC read permission is restricted
+                    if ugc_res.status_code == 403:
+                        li_error = "LinkedIn Token is authorized for publishing (w_member_social). Post statistics require 'r_member_social' or 'Community Management API' approval from LinkedIn Developer Portal."
+                    else:
+                        li_error = f"LinkedIn API returned HTTP {ugc_res.status_code}"
+            else:
+                li_error = "Unable to resolve LinkedIn author identity."
+        except Exception as e:
+            li_error = str(e)
+    else:
+        li_error = "LinkedIn token not configured in .env"
+
+    # Merge publish_logs as a fallback / augment so recently published LinkedIn posts always show analytics cards
+    existing_li_ids = {p["id"] for p in li_posts}
+    for log in publish_logs:
+        li_id = log.get("li_post_id")
+        if li_id and li_id not in existing_li_ids:
+            li_posts.append({
+                "id": li_id,
+                "platform": "linkedin",
+                "message": log.get("caption", ""),
+                "created_time": log.get("timestamp", ""),
+                "image_url": log.get("media_link"),
+                "permalink": log.get("li_url") or f"https://www.linkedin.com/feed/update/{li_id}",
+                "likes": 0,
+                "comments": 0,
+                "shares": 0,
+                "recent_comments": []
+            })
+            existing_li_ids.add(li_id)
+
+    total_li_likes = sum(p["likes"] for p in li_posts)
+    total_li_comments = sum(p["comments"] for p in li_posts)
+
+    all_posts = sorted(fb_posts + ig_posts + li_posts, key=lambda x: str(x.get("created_time") or ""), reverse=True)
 
     return jsonify({
         "success": True,
         "summary": {
             "total_posts": len(all_posts),
-            "total_likes": total_fb_likes + total_ig_likes,
-            "total_comments": total_fb_comments + total_ig_comments,
+            "total_likes": total_fb_likes + total_ig_likes + total_li_likes,
+            "total_comments": total_fb_comments + total_ig_comments + total_li_comments,
             "facebook": {
                 "posts_count": len(fb_posts),
                 "likes": total_fb_likes,
@@ -1754,6 +2105,12 @@ def get_social_analytics():
                 "likes": total_ig_likes,
                 "comments": total_ig_comments,
                 "error": ig_error
+            },
+            "linkedin": {
+                "posts_count": len(li_posts),
+                "likes": total_li_likes,
+                "comments": total_li_comments,
+                "error": li_error
             }
         },
         "posts": all_posts
