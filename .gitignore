@@ -20,6 +20,8 @@ auth*.json
 # Local runtime & persistence data
 pending_approvals.json
 publish_logs.json
+lead_magnet_logs.json
+cookie*.txt
 *.log
 *.sqlite
 *.db

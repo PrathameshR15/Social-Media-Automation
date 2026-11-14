@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "keywords": [
+    "link",
+    "guide",
+    "info",
+    "send",
+    "details",
+    "price",
+    "yes",
+    "free",
+    "dm"
+  ],
+  "dm_message": "Hey there! Thanks for your comment. Here is the link you requested: https://yourwebsite.com \ud83d\ude80",
+  "public_reply_link": "Sent! Check your inbox/DMs \ud83d\udce9\u2728",
+  "public_reply_general": "Please visit our website for more info : https://yourwebsite.com"
+}

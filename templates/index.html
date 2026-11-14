@@ -1054,6 +1054,33 @@
 </head>
 <body>
 
+  <!-- ========================================================================
+       FULL-SCREEN ADMIN SECURITY LOCK OVERLAY
+       ======================================================================== -->
+  <div id="adminLockOverlay" style="position: fixed; inset: 0; width: 100vw; height: 100vh; background: rgba(23, 35, 28, 0.94); backdrop-filter: blur(28px) saturate(180%); z-index: 999999; display: flex; align-items: center; justify-content: center; padding: 24px;">
+    <div style="background: #FFFCF5; border: 1px solid #C6AA75; border-radius: 24px; padding: 42px 36px; max-width: 440px; width: 100%; box-shadow: 0 24px 60px rgba(0,0,0,0.45); text-align: center;">
+      <div style="width: 56px; height: 56px; border-radius: 16px; background: #17231C; border: 1px solid #C6AA75; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; font-size: 1.8rem; box-shadow: 0 0 20px rgba(198, 170, 117, 0.35);">
+        🔐
+      </div>
+      <h2 style="font-size: 1.45rem; font-weight: 800; color: #17231C; margin-bottom: 8px; letter-spacing: -0.02em;">Admin Access Required</h2>
+      <p style="font-size: 0.85rem; color: #5E6258; line-height: 1.5; margin-bottom: 24px;">
+        This automation workspace is strictly protected. Please enter your admin password to access trigger flows and controls.
+      </p>
+      <div id="lockScreenError" style="display: none; background: rgba(163, 72, 94, 0.12); color: #A3485E; border: 1px solid rgba(163, 72, 94, 0.3); padding: 10px 14px; border-radius: 12px; font-size: 0.82rem; font-weight: 700; margin-bottom: 18px;">
+        Invalid admin password.
+      </div>
+      <form onsubmit="handleOverlayUnlock(event)">
+        <div style="text-align: left; margin-bottom: 20px;">
+          <label style="display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #5E6258; margin-bottom: 6px;">Admin Password</label>
+          <input type="password" id="overlayPasswordInput" style="width: 100%; padding: 14px 16px; border: 1px solid #E4D9C7; border-radius: 14px; font-size: 1rem; background: #FAF5EB; color: #292B25; outline: none; box-sizing: border-box;" placeholder="Enter Admin Password" required autofocus autocomplete="current-password" />
+        </div>
+        <button type="submit" id="btnOverlayUnlock" style="width: 100%; padding: 14px; background: #17231C; color: #FFFCF5; border: 1px solid #C6AA75; border-radius: 14px; font-size: 0.95rem; font-weight: 700; cursor: pointer; transition: all 0.2s;">
+          🚀 Unlock Workspace
+        </button>
+      </form>
+    </div>
+  </div>
+
   <!-- Atmospheric Lighting Orbs -->
   <div class="spatial-orb orb-1"></div>
   <div class="spatial-orb orb-2"></div>
@@ -1159,35 +1186,51 @@
         <!-- Spotlight Today's Content -->
         <div class="spatial-panel raised-elevation">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="tab-badge" style="background: rgba(198, 170, 117, 0.22); color: var(--gold-accent);">TODAY'S DISPATCH</span>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span class="tab-badge" style="background: rgba(198, 170, 117, 0.22); color: var(--gold-accent); font-weight: 800;">TODAY'S DISPATCH</span>
+              <span id="overviewTimeBadge" class="tab-badge" style="background: rgba(198, 170, 117, 0.22); color: var(--gold-accent); font-weight: 800; font-size: 0.76rem;">⏰ --:-- IST</span>
               <span id="overviewDateBadge" style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted);">Loading date...</span>
             </div>
-            <button class="btn-spatial btn-glass-3d" style="padding: 5px 12px; font-size: 0.76rem;" onclick="loadCalendar()">
+            <button class="btn-spatial btn-glass-3d" style="padding: 5px 12px; font-size: 0.76rem;" onclick="loadCalendar(null, true)">
               🔄 Sync Sheet
             </button>
           </div>
 
-          <h3 id="overviewTopicTitle" style="font-size: 1.35rem; font-weight: 800; margin-bottom: 12px; color: var(--text-primary);">
-            Checking scheduled queue...
-          </h3>
+          <!-- Active Spotlight Post Details -->
+          <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 16px; margin-bottom: 16px;">
+            <div style="font-size: 0.72rem; color: var(--gold-accent); font-weight: 700; margin-bottom: 6px; text-transform: uppercase;">Currently Active / Staged Post:</div>
+            <h3 id="overviewTopicTitle" style="font-size: 1.22rem; font-weight: 800; margin-bottom: 10px; color: var(--text-primary);">
+              Checking scheduled queue...
+            </h3>
 
-          <div style="display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;">
-            <span class="tab-badge" id="overviewChannelBadge">Channels: Facebook, Instagram</span>
-            <span class="tab-badge" id="overviewMediaBadge">Media: Image</span>
-            <span class="tab-badge" id="overviewStatusBadge" style="background: rgba(63, 112, 77, 0.18); color: var(--success);">Ready to Stage</span>
+            <div style="display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap;">
+              <span class="tab-badge" id="overviewChannelBadge">Channels: Facebook, Instagram</span>
+              <span class="tab-badge" id="overviewMediaBadge">Media: Image</span>
+              <span class="tab-badge" id="overviewStatusBadge" style="background: rgba(63, 112, 77, 0.18); color: var(--success);">Ready to Stage</span>
+            </div>
+
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <button class="btn-spatial btn-primary-3d" onclick="switchSpatialTab('studio', document.querySelectorAll('.tab-item')[1])">
+                ⚡ Open Automation Studio
+              </button>
+              <button class="btn-spatial btn-cyan-3d" onclick="sendToTelegramForApproval()">
+                📲 Dispatch to Telegram Bot
+              </button>
+              <button class="btn-spatial btn-glass-3d" onclick="switchSpatialTab('editor', document.querySelectorAll('.tab-item')[2])">
+                ✨ Open AI Content Editor
+              </button>
+            </div>
           </div>
 
-          <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-            <button class="btn-spatial btn-primary-3d" onclick="switchSpatialTab('studio', document.querySelectorAll('.tab-item')[1])">
-              ⚡ Open Automation Studio
-            </button>
-            <button class="btn-spatial btn-cyan-3d" onclick="sendToTelegramForApproval()">
-              📲 Dispatch to Telegram Bot
-            </button>
-            <button class="btn-spatial btn-glass-3d" onclick="switchSpatialTab('editor', document.querySelectorAll('.tab-item')[2])">
-              ✨ Open AI Content Editor
-            </button>
+          <!-- All Today's Scheduled Posts List -->
+          <div id="overviewTodayQueueContainer" style="border-top: 1px dashed var(--border-panel); padding-top: 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <div style="font-size: 0.76rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">
+                📋 Today's Scheduled Posts (<span id="overviewTodayCount">0</span>):
+              </div>
+              <span style="font-size: 0.72rem; color: var(--text-dim);">Click any post to stage / view</span>
+            </div>
+            <div id="overviewTodayQueueList" style="display: flex; flex-direction: column; gap: 8px;"></div>
           </div>
         </div>
 
@@ -1400,27 +1443,36 @@
           </div>
 
           <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 18px; margin-bottom: 16px;">
-            <div style="font-size: 0.74rem; color: var(--gold-accent); font-weight: 700; margin-bottom: 4px;">TOPIC HEADER</div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <div style="font-size: 0.74rem; color: var(--gold-accent); font-weight: 700;">TOPIC HEADER</div>
+              <span id="studioTimeBadge" class="tab-badge" style="background: rgba(198, 170, 117, 0.22); color: var(--gold-accent); font-weight: 800; font-size: 0.75rem;">⏰ --:-- IST</span>
+            </div>
             <h3 id="studioTopicHeader" style="font-size: 1.15rem; font-weight: 800; color: var(--text-primary); margin-bottom: 12px;">No topic loaded</h3>
-            <div style="display: flex; gap: 10px; font-size: 0.78rem; color: var(--text-muted);">
+            <div style="display: flex; gap: 10px; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 12px;">
               <span>Channels: <b id="studioChannels" style="color: var(--text-primary);">Facebook, Instagram</b></span>
               <span>•</span>
               <span id="studioMediaLabel">Image: Attached</span>
+            </div>
+
+            <!-- All Today's Scheduled Posts Queue -->
+            <div id="studioTodayQueueContainer" style="border-top: 1px dashed var(--border-panel); padding-top: 10px; margin-top: 10px;">
+              <div style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px;">Today's Scheduled Posts:</div>
+              <div id="studioTodayQueueList" style="display: flex; flex-direction: column; gap: 6px;"></div>
             </div>
           </div>
 
           <!-- Channel Selection Checkboxes -->
           <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 16px;">
             <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
-              <input type="checkbox" id="chkStudioFb" checked style="accent-color: var(--primary-color);">
+              <input type="checkbox" id="chkStudioFb" checked style="accent-color: var(--primary-color);" onchange="persistStudioChannels()">
               <span>Facebook Page</span>
             </label>
             <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
-              <input type="checkbox" id="chkStudioIg" checked style="accent-color: var(--gold-accent);">
+              <input type="checkbox" id="chkStudioIg" checked style="accent-color: var(--gold-accent);" onchange="persistStudioChannels()">
               <span>Instagram Feed</span>
             </label>
             <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
-              <input type="checkbox" id="chkStudioLi" checked style="accent-color: #0077B5;">
+              <input type="checkbox" id="chkStudioLi" checked style="accent-color: #0077B5;" onchange="persistStudioChannels()">
               <span>LinkedIn</span>
             </label>
           </div>
@@ -1615,7 +1667,7 @@
             <p style="font-size: 0.8rem; color: var(--text-muted);">Connected live to Google Sheets automated export</p>
           </div>
           <div style="display: flex; gap: 10px;">
-            <button class="btn-spatial btn-glass-3d" onclick="loadCalendar()">🔄 Re-Sync Sheet</button>
+            <button class="btn-spatial btn-glass-3d" onclick="loadCalendar(null, true)">🔄 Re-Sync Sheet</button>
             <div class="btn-spatial btn-glass-3d" style="cursor: pointer;" onclick="document.getElementById('fileUploadInput').click()">
               📁 Upload Offline (.xlsx / .csv)
               <input type="file" id="fileUploadInput" style="display: none;" accept=".csv, .xlsx, .xls" onchange="uploadSheetFile(this)">
@@ -1753,6 +1805,61 @@
         </div>
       </div>
 
+      <!-- Lead Magnet & Comment-to-DM Auto-Engagement Panel -->
+      <div class="spatial-panel" style="margin-bottom: 24px; border: 1px solid rgba(72, 185, 149, 0.3); background: linear-gradient(145deg, rgba(72, 185, 149, 0.05) 0%, rgba(20, 27, 24, 0.6) 100%);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-primary);">🚀 Comment-to-DM Lead Magnet</h3>
+              <span id="leadMagnetStatusBadge" class="tab-badge" style="background: rgba(72, 185, 149, 0.2); color: var(--success); font-weight: 700;">Active</span>
+            </div>
+            <p style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">
+              Auto-replies publicly to comments to boost algorithm engagement, and sends private resource DMs when users ask for info.
+            </p>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <!-- Direct Quick Toggle Switch -->
+            <div style="display: flex; align-items: center; gap: 8px; background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-pill); padding: 4px 12px;">
+              <span style="font-size: 0.74rem; font-weight: 700; color: var(--text-primary);">Auto-Reply:</span>
+              <label class="spatial-switch" style="width: 36px; height: 20px; display: inline-block;">
+                <input type="checkbox" id="quickAutoCommentToggle" checked onchange="toggleAutoCommentFeature(this.checked)">
+                <span class="spatial-slider" style="border-radius: 20px;"></span>
+              </label>
+              <span id="quickAutoCommentText" style="font-size: 0.72rem; font-weight: 800; color: var(--success);">ON</span>
+            </div>
+            <button class="btn-spatial btn-glass-3d" style="padding: 5px 12px; font-size: 0.76rem;" onclick="toggleLeadMagnetSettingsModal()">⚙️ Settings</button>
+            <button class="btn-spatial btn-cyan-3d" style="padding: 5px 12px; font-size: 0.76rem;" onclick="loadLeadMagnetData()">🔄 Refresh Activity</button>
+          </div>
+        </div>
+
+        <!-- Quick Summary Bar -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;">
+          <div style="background: var(--surface-raised); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-panel);">
+            <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Trigger Keywords</div>
+            <div id="lmKeywordsDisplay" style="font-size: 0.82rem; font-weight: 700; color: var(--primary-color); margin-top: 3px; word-break: break-word;">
+              link, guide, info, send, details, price, yes
+            </div>
+          </div>
+          <div style="background: var(--surface-raised); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-panel);">
+            <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">DM Resource Link</div>
+            <div id="lmDmDisplay" style="font-size: 0.8rem; color: var(--text-primary); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+              Configured & Ready
+            </div>
+          </div>
+          <div style="background: var(--surface-raised); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-panel);">
+            <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Recent Auto-Interactions</div>
+            <div id="lmRecentCount" style="font-size: 0.82rem; font-weight: 700; color: var(--success); margin-top: 3px;">
+              Ready for engagement
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Auto-Engagement Log snippet -->
+        <div id="lmRecentLogs" style="font-size: 0.76rem; color: var(--text-muted); border-top: 1px dashed var(--border-panel); padding-top: 10px;">
+          Active auto-engager runs every 2 minutes for new comments on your Facebook & Instagram posts.
+        </div>
+      </div>
+
       <!-- Live Posts Engagement Feed (Likes & Comments list) -->
       <div class="spatial-panel">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
@@ -1785,17 +1892,8 @@
     <section id="tab-vault" class="spatial-view">
       <div class="spatial-panel raised-elevation" style="max-width: 820px; margin: 0 auto;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-          <h3 style="font-size: 1.25rem; font-weight: 800;">🔐 Credentials Vault & Prompt Rule Book</h3>
-          <span id="vaultModeBadge" class="tab-badge" style="background: rgba(233, 118, 141, 0.15); color: var(--danger);">Viewer Mode</span>
-        </div>
-
-        <div id="vaultLoginGate" style="background: var(--surface-raised); padding: 18px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); margin-bottom: 20px;">
-          <div style="font-size: 0.9rem; font-weight: 700; margin-bottom: 6px;">Admin Authentication Gate</div>
-          <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px;">Login with admin password to edit API credentials or prompt rules.</p>
-          <div style="display: flex; gap: 10px; max-width: 420px;">
-            <input type="password" id="vaultPasswordInput" class="spatial-input" placeholder="Enter Admin Password">
-            <button class="btn-spatial btn-primary-3d" onclick="login()">Unlock</button>
-          </div>
+          <h3 style="font-size: 1.25rem; font-weight: 800;">🔐 AI Prompt Rule Book</h3>
+          <span id="vaultModeBadge" class="tab-badge" style="background: rgba(80, 214, 165, 0.15); color: var(--success);">Protected</span>
         </div>
 
         <!-- Rule Book Editor -->
@@ -1808,43 +1906,12 @@
           </div>
         </div>
 
-        <!-- Credentials Form -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
-          <div class="form-group-spatial">
-            <label>Telegram Bot Token</label>
-            <input type="text" id="cfgTelegramToken" class="spatial-input" disabled>
-          </div>
-          <div class="form-group-spatial">
-            <label>Telegram Chat ID</label>
-            <input type="text" id="cfgTelegramChatId" class="spatial-input" disabled>
-          </div>
-          <div class="form-group-spatial">
-            <label>Facebook Page ID</label>
-            <input type="text" id="cfgPageId" class="spatial-input" disabled>
-          </div>
-          <div class="form-group-spatial">
-            <label>Instagram Account ID</label>
-            <input type="text" id="cfgInstagramId" class="spatial-input" disabled>
-          </div>
-          <div class="form-group-spatial">
-            <label>LinkedIn Access Token</label>
-            <input type="text" id="cfgLinkedInToken" class="spatial-input" placeholder="Bearer Token" disabled>
-          </div>
-          <div class="form-group-spatial">
-            <label>LinkedIn Page ID (Optional for Org Page)</label>
-            <input type="text" id="cfgLinkedInPageId" class="spatial-input" placeholder="e.g. 12345678" disabled>
-          </div>
-        </div>
-
-        <div class="form-group-spatial">
-          <label>Google Sheet Schedule Export URL</label>
-          <input type="text" id="cfgSheetUrl" class="spatial-input" disabled>
-        </div>
-
-        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
-          <button id="btnSaveVaultCreds" class="btn-spatial btn-primary-3d" disabled onclick="saveCredentials()">
-            💾 Update Credentials (.env)
-          </button>
+        <!-- Strict Protection Notice -->
+        <div style="margin-top: 24px; padding: 22px; border-radius: var(--radius-md); background: rgba(38, 61, 50, 0.05); border: 1px solid var(--border-panel); text-align: center;">
+          <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-bottom: 8px;">🛡️ Account Credentials Strictly Protected</div>
+          <p style="font-size: 0.85rem; color: var(--text-muted); max-width: 600px; margin: 0 auto; line-height: 1.5;">
+            All sensitive credentials (Telegram bot token, Facebook/Instagram tokens, LinkedIn keys, and sheet URLs) are strictly protected in the server environment (<code>.env</code>) and completely hidden from the web interface for account security.
+          </p>
         </div>
       </div>
     </section>
@@ -1869,6 +1936,29 @@
 5. Keep tone professional, authoritative yet friendly.
 6. Output ONLY the ready-to-post caption text. Do NOT add preamble, intro notes, or markdown title headers like '# Post'.`;
 
+    // Global Security Interceptor: enforce admin auth on all features
+    const originalFetch = window.fetch;
+    window.fetch = async function(...args) {
+      const response = await originalFetch(...args);
+      const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+      if (response.status === 401 && !url.includes('/api/auth/status') && !url.includes('/api/auth/login')) {
+        isLoggedIn = false;
+        const overlay = document.getElementById('adminLockOverlay');
+        if (overlay) {
+          overlay.style.display = 'flex';
+          const errBox = document.getElementById('lockScreenError');
+          if (errBox) {
+            errBox.textContent = 'Admin session expired. Please enter password.';
+            errBox.style.display = 'block';
+          }
+          const pwdInput = document.getElementById('overlayPasswordInput');
+          if (pwdInput) pwdInput.focus();
+        }
+        showToast('Admin password required.', false);
+      }
+      return response;
+    };
+
     // Toast notification
     function showToast(message, isSuccess = true) {
       const stack = document.getElementById('toastStack');
@@ -1880,73 +1970,70 @@
       setTimeout(() => toast.remove(), 4000);
     }
 
-    // Spatial Tab Switcher
+    // Spatial Tab Switcher with Persistence
     function switchSpatialTab(tabId, el) {
       document.querySelectorAll('.tab-item').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('.spatial-view').forEach(v => v.classList.remove('active'));
+
+      if (!el) {
+        // Find tab element matching this tabId
+        const btns = Array.from(document.querySelectorAll('.tab-item'));
+        const tabMap = ['overview', 'studio', 'editor', 'calendar', 'approvals', 'media', 'analytics', 'vault'];
+        const idx = tabMap.indexOf(tabId);
+        if (idx !== -1 && btns[idx]) el = btns[idx];
+      }
 
       if (el) el.classList.add('active');
       const target = document.getElementById('tab-' + tabId);
       if (target) target.classList.add('active');
 
+      try {
+        localStorage.setItem('activeSpatialTab', tabId);
+      } catch (e) {}
+
       if (tabId === 'calendar') loadCalendar();
       if (tabId === 'approvals') loadApprovals();
       if (tabId === 'media') renderMediaLibrary();
-      if (tabId === 'analytics') loadSocialAnalytics();
+      if (tabId === 'analytics') { loadSocialAnalytics(); loadLeadMagnetData(); }
       if (tabId === 'vault') { loadRulebook(); loadCredentials(); }
     }
 
-    // Auth & Status
+    // Auth & Status Check
     async function checkAuthStatus() {
       try {
         const res = await fetch('/api/auth/status');
         const data = await res.json();
-        isLoggedIn = data.logged_in;
-        updateAuthUI();
+        isLoggedIn = Boolean(data && data.logged_in);
+        const overlay = document.getElementById('adminLockOverlay');
+        if (isLoggedIn) {
+          if (overlay) overlay.style.display = 'none';
+          updateAuthUI();
+        } else {
+          if (overlay) {
+            overlay.style.display = 'flex';
+            const pwdInput = document.getElementById('overlayPasswordInput');
+            if (pwdInput) pwdInput.focus();
+          }
+          updateAuthUI();
+        }
       } catch (err) {
-        console.error(err);
+        isLoggedIn = false;
+        const overlay = document.getElementById('adminLockOverlay');
+        if (overlay) overlay.style.display = 'flex';
       }
     }
 
-    function updateAuthUI() {
-      const authBtn = document.getElementById('authBtn');
-      const gate = document.getElementById('vaultLoginGate');
-      const badge = document.getElementById('vaultModeBadge');
-      const saveBtn = document.getElementById('btnSaveVaultCreds');
+    async function handleOverlayUnlock(e) {
+      if (e) e.preventDefault();
+      const pwdInput = document.getElementById('overlayPasswordInput');
+      const errBox = document.getElementById('lockScreenError');
+      const btn = document.getElementById('btnOverlayUnlock');
+      const pwd = pwdInput ? pwdInput.value.trim() : '';
+      if (!pwd) return;
 
-      if (isLoggedIn) {
-        authBtn.textContent = '🚪 Logout';
-        if (gate) gate.style.display = 'none';
-        if (badge) {
-          badge.textContent = 'Admin Mode';
-          badge.style.background = 'rgba(80, 214, 165, 0.15)';
-          badge.style.color = 'var(--success)';
-        }
-        if (saveBtn) saveBtn.disabled = false;
-      } else {
-        authBtn.textContent = '🔑 Login';
-        if (gate) gate.style.display = 'block';
-        if (badge) {
-          badge.textContent = 'Viewer Mode';
-          badge.style.background = 'rgba(233, 118, 141, 0.15)';
-          badge.style.color = 'var(--danger)';
-        }
-        if (saveBtn) saveBtn.disabled = true;
-      }
-    }
+      if (btn) btn.disabled = true;
+      if (errBox) errBox.style.display = 'none';
 
-    async function handleAuthClick() {
-      if (isLoggedIn) {
-        await logout();
-      } else {
-        switchSpatialTab('vault', document.querySelectorAll('.tab-item')[7]);
-        document.getElementById('vaultPasswordInput').focus();
-      }
-    }
-
-    async function login() {
-      const pwd = document.getElementById('vaultPasswordInput').value;
-      if (!pwd) return showToast('Please enter password.', false);
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
@@ -1956,28 +2043,87 @@
         const data = await res.json();
         if (res.ok && data.success) {
           isLoggedIn = true;
-          document.getElementById('vaultPasswordInput').value = '';
+          const overlay = document.getElementById('adminLockOverlay');
+          if (overlay) overlay.style.display = 'none';
+          if (pwdInput) pwdInput.value = '';
           updateAuthUI();
-          loadCredentials();
-          showToast('Authenticated as Admin!');
+          showToast('Authenticated as Admin! Workspace unlocked.');
+          checkConnection();
+          loadCalendar();
+          loadApprovals();
+          loadLogs();
         } else {
-          showToast(data.error || 'Login failed', false);
+          if (errBox) {
+            errBox.textContent = data.error || 'Invalid admin password.';
+            errBox.style.display = 'block';
+          }
+          if (pwdInput) {
+            pwdInput.value = '';
+            pwdInput.focus();
+          }
         }
       } catch (err) {
-        showToast('Login error: ' + err.message, false);
+        if (errBox) {
+          errBox.textContent = 'Connection error: ' + err.message;
+          errBox.style.display = 'block';
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function updateAuthUI() {
+      const authBtn = document.getElementById('authBtn');
+      const badge = document.getElementById('vaultModeBadge');
+
+      if (isLoggedIn) {
+        if (authBtn) authBtn.textContent = '🚪 Logout';
+        if (badge) {
+          badge.textContent = 'Admin Mode';
+          badge.style.background = 'rgba(80, 214, 165, 0.15)';
+          badge.style.color = 'var(--success)';
+        }
+      } else {
+        if (authBtn) authBtn.textContent = '🔑 Unlock';
+        if (badge) {
+          badge.textContent = 'Locked';
+          badge.style.background = 'rgba(233, 118, 141, 0.15)';
+          badge.style.color = 'var(--danger)';
+        }
+      }
+    }
+
+    async function handleAuthClick() {
+      if (isLoggedIn) {
+        await logout();
+      } else {
+        const overlay = document.getElementById('adminLockOverlay');
+        if (overlay) {
+          overlay.style.display = 'flex';
+          const pwdInput = document.getElementById('overlayPasswordInput');
+          if (pwdInput) pwdInput.focus();
+        }
       }
     }
 
     async function logout() {
       try {
         await fetch('/api/auth/logout', { method: 'POST' });
-        isLoggedIn = false;
-        updateAuthUI();
-        loadCredentials();
-        showToast('Logged out safely.');
-      } catch (err) {
-        console.error(err);
+      } catch (err) {}
+      isLoggedIn = false;
+      const overlay = document.getElementById('adminLockOverlay');
+      if (overlay) {
+        overlay.style.display = 'flex';
+        const pwdInput = document.getElementById('overlayPasswordInput');
+        if (pwdInput) {
+          pwdInput.value = '';
+          pwdInput.focus();
+        }
+        const errBox = document.getElementById('lockScreenError');
+        if (errBox) errBox.style.display = 'none';
       }
+      updateAuthUI();
+      showToast('Logged out safely. Workspace locked.');
     }
 
     // Verify Platform Connections
@@ -2037,15 +2183,22 @@
     }
 
     // Load Calendar & Populate Studio
-    async function loadCalendar(customParam) {
+    async function loadCalendar(customParam, forceRefresh = false) {
       try {
         let url = '/api/calendar';
+        const params = [];
         if (customParam) {
           if (customParam.startsWith('item_')) {
-            url = `/api/calendar?id=${encodeURIComponent(customParam)}`;
+            params.push(`id=${encodeURIComponent(customParam)}`);
           } else {
-            url = `/api/calendar?date=${encodeURIComponent(customParam)}`;
+            params.push(`date=${encodeURIComponent(customParam)}`);
           }
+        }
+        if (forceRefresh) {
+          params.push('refresh=1');
+        }
+        if (params.length > 0) {
+          url += '?' + params.join('&');
         }
         const res = await fetch(url);
         const data = await res.json();
@@ -2067,9 +2220,18 @@
           renderOverviewSpotlight(data.today_item, data.selected_date || data.today_date);
           renderCalendarTable(data.items, data.today_date, (data.today_item ? data.today_item.id : null) || data.selected_date);
           renderMediaLibrary();
+        } else {
+          const tbody = document.getElementById('calendarTableBody');
+          if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--danger); padding: 32px;">⚠️ Failed to load schedule: ${escapeHtml(data.error || 'Server error')}</td></tr>`;
+          }
         }
       } catch (err) {
         console.error('Error loading calendar:', err);
+        const tbody = document.getElementById('calendarTableBody');
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--danger); padding: 32px;">⚠️ Network error: ${escapeHtml(err.message)}</td></tr>`;
+        }
       }
     }
 
@@ -2083,10 +2245,19 @@
       const dateBadge = document.getElementById('overviewDateBadge');
       const chanBadge = document.getElementById('overviewChannelBadge');
       const mediaBadge = document.getElementById('overviewMediaBadge');
+      const studioTimeBadge = document.getElementById('studioTimeBadge');
+      const overviewTimeBadge = document.getElementById('overviewTimeBadge');
+      const queueList = document.getElementById('studioTodayQueueList');
+      const queueContainer = document.getElementById('studioTodayQueueContainer');
+      const overviewQueueList = document.getElementById('overviewTodayQueueList');
+      const overviewQueueContainer = document.getElementById('overviewTodayQueueContainer');
+      const overviewCountEl = document.getElementById('overviewTodayCount');
 
       if (item) {
-        const timeBadge = item.scheduled_time ? ` ⏰ ${item.scheduled_time} IST` : '';
-        dateBadge.textContent = `${item.scheduled_date || selectedDate}${timeBadge}`;
+        const timeBadgeText = item.scheduled_time ? `⏰ ${item.scheduled_time} IST` : '⏰ Any Time';
+        if (studioTimeBadge) studioTimeBadge.textContent = timeBadgeText;
+        if (overviewTimeBadge) overviewTimeBadge.textContent = timeBadgeText;
+        dateBadge.textContent = `${item.scheduled_date || selectedDate} (${timeBadgeText})`;
         topicEl.textContent = item.topic;
         studioTopic.textContent = item.topic;
         chanBadge.textContent = `Channels: ${item.platform}`;
@@ -2095,7 +2266,7 @@
         document.getElementById('studioMediaLabel').textContent = item.media_link ? 'Image: Attached 📷' : 'No Media';
         
         // Populate node telemetry
-        document.getElementById('node2Desc').textContent = `Matched topic: ${item.topic}${timeBadge}`;
+        document.getElementById('node2Desc').textContent = `Matched topic: ${item.topic} (${timeBadgeText})`;
         document.getElementById('node2Status').textContent = `✓ ${item.scheduled_date || selectedDate}`;
 
         if (item.media_link) {
@@ -2106,9 +2277,74 @@
           document.getElementById('node4Desc').textContent = 'Text-only distribution';
         }
       } else {
+        if (studioTimeBadge) studioTimeBadge.textContent = '⏰ None';
+        if (overviewTimeBadge) overviewTimeBadge.textContent = '⏰ None';
         dateBadge.textContent = selectedDate;
         topicEl.textContent = `No post scheduled for ${selectedDate}`;
         studioTopic.textContent = `No post scheduled for ${selectedDate}`;
+      }
+
+      // Render all scheduled posts for this date in both Overview and Studio
+      if (Array.isArray(calendarItems)) {
+        const dateFilter = (item && item.scheduled_date) ? item.scheduled_date : selectedDate;
+        const matchingPosts = calendarItems.filter(p => p.scheduled_date === dateFilter);
+        
+        // 1. Studio Queue List
+        if (queueList) {
+          if (matchingPosts.length > 0) {
+            if (queueContainer) queueContainer.style.display = 'block';
+            queueList.innerHTML = matchingPosts.map(p => {
+              const isStaged = item && (p.id === item.id || (!item.id && p.topic === item.topic));
+              const pTime = p.scheduled_time ? `⏰ ${escapeHtml(p.scheduled_time)} IST` : '⏰ Any Time';
+              return `
+                <div onclick="loadCalendar('${escapeHtml(p.id)}')" 
+                     style="cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: var(--radius-sm); font-size: 0.78rem; border: 1px solid ${isStaged ? 'var(--gold-accent)' : 'var(--border-panel)'}; background: ${isStaged ? 'rgba(198, 170, 117, 0.15)' : 'var(--surface-color)'}; transition: all 0.2s ease;">
+                  <div style="display: flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;">
+                    <span style="font-weight: 800; font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; background: rgba(198, 170, 117, 0.2); color: var(--gold-accent); white-space: nowrap;">${pTime}</span>
+                    <span style="font-weight: ${isStaged ? '800' : '600'}; color: ${isStaged ? 'var(--text-primary)' : 'var(--text-muted)'}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(p.topic)}</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <span style="font-size: 0.7rem; color: var(--text-dim);">${escapeHtml(p.platform || '')}</span>
+                    ${isStaged ? '<span style="font-size: 0.68rem; font-weight: 800; color: var(--success); padding: 1px 6px; background: rgba(16, 185, 129, 0.15); border-radius: 3px;">STAGED</span>' : '<span style="font-size: 0.68rem; color: var(--text-dim);">Select ➔</span>'}
+                  </div>
+                </div>
+              `;
+            }).join('');
+          } else {
+            queueList.innerHTML = `<div style="font-size: 0.75rem; color: var(--text-muted); font-style: italic; padding: 4px 0;">No scheduled posts for this date.</div>`;
+          }
+        }
+
+        // 2. Overview TODAY'S DISPATCH Queue List
+        if (overviewQueueList) {
+          if (overviewCountEl) overviewCountEl.textContent = matchingPosts.length;
+          if (matchingPosts.length > 0) {
+            if (overviewQueueContainer) overviewQueueContainer.style.display = 'block';
+            overviewQueueList.innerHTML = matchingPosts.map(p => {
+              const isStaged = item && (p.id === item.id || (!item.id && p.topic === item.topic));
+              const pTime = p.scheduled_time ? `⏰ ${escapeHtml(p.scheduled_time)} IST` : '⏰ Any Time';
+              return `
+                <div onclick="loadCalendar('${escapeHtml(p.id)}')" 
+                     style="cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.82rem; border: 1px solid ${isStaged ? 'var(--gold-accent)' : 'var(--border-panel)'}; background: ${isStaged ? 'rgba(198, 170, 117, 0.16)' : 'var(--surface-color)'}; box-shadow: ${isStaged ? '0 0 10px rgba(198, 170, 117, 0.2)' : 'none'}; transition: all 0.2s ease;">
+                  <div style="display: flex; align-items: center; gap: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;">
+                    <span style="font-weight: 800; font-size: 0.75rem; padding: 3px 8px; border-radius: 4px; background: rgba(198, 170, 117, 0.22); color: var(--gold-accent); white-space: nowrap;">${pTime}</span>
+                    <span style="font-weight: ${isStaged ? '800' : '600'}; color: ${isStaged ? 'var(--text-primary)' : 'var(--text-muted)'}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(p.topic)}</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 0.72rem; color: var(--text-dim);">${escapeHtml(p.platform || '')}</span>
+                    ${p.media_link ? '<span style="font-size: 0.74rem;" title="Image attached">📷</span>' : '<span style="font-size: 0.74rem;" title="Text only">📝</span>'}
+                    ${isStaged 
+                      ? '<span style="font-size: 0.7rem; font-weight: 800; color: var(--success); padding: 2px 8px; background: rgba(16, 185, 129, 0.18); border-radius: 4px; border: 1px solid rgba(16, 185, 129, 0.3);">STAGED</span>' 
+                      : '<button class="btn-spatial btn-glass-3d" style="padding: 2px 8px; font-size: 0.7rem;" onclick="event.stopPropagation(); loadCalendar(\'' + escapeHtml(p.id) + '\')">Select ➔</button>'}
+                  </div>
+                </div>
+              `;
+            }).join('');
+          } else {
+            if (overviewQueueContainer) overviewQueueContainer.style.display = 'block';
+            overviewQueueList.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted); font-style: italic; padding: 6px 0;">No scheduled posts for this date.</div>`;
+          }
+        }
       }
     }
 
@@ -2599,6 +2835,11 @@
     }
 
     async function executeStagedNow() {
+      if (!isLoggedIn) {
+        showToast('Admin password required. Please login.', false);
+        window.location.href = '/login';
+        return;
+      }
       if (!currentTodayItem) return showToast('No post staged to trigger.', false);
       try {
         showToast(`Triggering flow for "${currentTodayItem.topic}"...`);
@@ -2607,6 +2848,11 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ item: currentTodayItem })
         });
+        if (res.status === 401) {
+          showToast('Admin authentication required. Please login.', false);
+          window.location.href = '/login';
+          return;
+        }
         const data = await res.json();
         if (data.success) {
           showToast('Workflow executed successfully!');
@@ -2659,68 +2905,11 @@
     }
 
     async function loadCredentials() {
-      try {
-        const res = await fetch('/api/credentials');
-        const data = await res.json();
-
-        const ids = ['cfgTelegramToken', 'cfgTelegramChatId', 'cfgPageId', 'cfgInstagramId', 'cfgLinkedInToken', 'cfgLinkedInPageId', 'cfgSheetUrl'];
-        ids.forEach(id => {
-          const el = document.getElementById(id);
-          if (el) el.disabled = !data.is_admin;
-        });
-
-        document.getElementById('cfgTelegramToken').value = data.is_admin ? (data.telegram_bot_token_masked || '') : '••••••••••••';
-        document.getElementById('cfgTelegramChatId').value = data.is_admin ? (data.telegram_chat_id || '') : '••••••••';
-        document.getElementById('cfgPageId').value = data.is_admin ? (data.facebook_page_id || '') : '••••••••••••';
-        document.getElementById('cfgInstagramId').value = data.is_admin ? (data.instagram_account_id || '') : '••••••••••••';
-        if (document.getElementById('cfgLinkedInToken')) {
-          document.getElementById('cfgLinkedInToken').value = data.is_admin ? (data.linkedin_token_masked || '') : '••••••••••••';
-        }
-        if (document.getElementById('cfgLinkedInPageId')) {
-          document.getElementById('cfgLinkedInPageId').value = data.is_admin ? (data.linkedin_page_id || '') : '••••••••';
-        }
-        document.getElementById('cfgSheetUrl').value = data.is_admin ? (data.google_sheet_url || '') : 'https://docs.google.com/spreadsheets/d/••••';
-      } catch (err) {
-        console.error(err);
-      }
+      // Sensitive credentials are fully protected on the backend and hidden from the UI
     }
 
     async function saveCredentials() {
-      if (!isLoggedIn) return showToast('Please login as admin first.', false);
-      const payload = {};
-      const tgToken = document.getElementById('cfgTelegramToken').value.trim();
-      const tgChat = document.getElementById('cfgTelegramChatId').value.trim();
-      const fbPage = document.getElementById('cfgPageId').value.trim();
-      const igId = document.getElementById('cfgInstagramId').value.trim();
-      const liToken = document.getElementById('cfgLinkedInToken') ? document.getElementById('cfgLinkedInToken').value.trim() : '';
-      const liPageId = document.getElementById('cfgLinkedInPageId') ? document.getElementById('cfgLinkedInPageId').value.trim() : '';
-      const sheetUrl = document.getElementById('cfgSheetUrl').value.trim();
-
-      if (tgToken && !tgToken.includes('•••')) payload.telegram_bot_token = tgToken;
-      if (tgChat && !tgChat.includes('•••')) payload.telegram_chat_id = tgChat;
-      if (fbPage && !fbPage.includes('•••')) payload.facebook_page_id = fbPage;
-      if (igId && !igId.includes('•••')) payload.instagram_account_id = igId;
-      if (liToken && !liToken.includes('•••')) payload.linkedin_token = liToken;
-      if (liPageId && !liPageId.includes('•••')) payload.linkedin_page_id = liPageId;
-      if (sheetUrl && !sheetUrl.includes('•••')) payload.google_sheet_url = sheetUrl;
-
-      try {
-        const res = await fetch('/api/credentials', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          showToast(data.message || 'Credentials updated successfully.');
-          checkConnection();
-          loadCredentials();
-        } else {
-          showToast(data.error || 'Failed to update credentials.', false);
-        }
-      } catch (err) {
-        showToast('Error saving credentials: ' + err.message, false);
-      }
+      showToast('Credential editing via UI is strictly disabled for security.', false);
     }
 
     // Upload Offline File
@@ -2819,8 +3008,15 @@
         let commentsHtml = '';
         if (post.recent_comments && post.recent_comments.length > 0) {
           commentsHtml = post.recent_comments.map(c => `
-            <div style="background: var(--surface-raised); border-radius: var(--radius-sm); padding: 6px 10px; margin-top: 6px; font-size: 0.76rem;">
-              <b>${escapeHtml(c.from)}:</b> ${escapeHtml(c.text)}
+            <div style="background: var(--surface-raised); border-radius: var(--radius-sm); padding: 6px 10px; margin-top: 6px; font-size: 0.76rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+              <div>
+                <b>${escapeHtml(c.from)}:</b> ${escapeHtml(c.text)}
+              </div>
+              ${c.id ? `
+                <button class="btn-spatial btn-glass-3d" style="padding: 2px 8px; font-size: 0.7rem; border-radius: var(--radius-pill);" onclick="triggerLeadMagnetReply('${c.id}', '${post.platform}', '${escapeHtml(c.from).replace(/'/g, "\\'")}', '${escapeHtml(c.text).replace(/'/g, "\\'")}')">
+                  ⚡ Auto-Reply
+                </button>
+              ` : ''}
             </div>
           `).join('');
         } else if (post.comments > 0) {
@@ -2978,12 +3174,236 @@
       }
     }
 
+    // Lead Magnet Frontend Controls
+    async function loadLeadMagnetData() {
+      try {
+        const res = await fetch('/api/lead-magnet/settings');
+        const data = await res.json();
+        if (data.success) {
+          const cfg = data.settings || {};
+          const kwEl = document.getElementById('lmKeywordsDisplay');
+          if (kwEl) kwEl.textContent = (cfg.keywords || []).join(', ') || 'None';
+
+          const dmEl = document.getElementById('lmDmDisplay');
+          if (dmEl) dmEl.textContent = cfg.dm_message || 'Not configured';
+
+          // Sync into Modal Inputs so editing always shows currently saved settings
+          const inKw = document.getElementById('lmInputKeywords');
+          if (inKw && cfg.keywords) inKw.value = (cfg.keywords || []).join(', ');
+
+          const inPub = document.getElementById('lmInputPublicLink');
+          if (inPub && cfg.public_reply_link) inPub.value = cfg.public_reply_link;
+
+          const inDm = document.getElementById('lmInputDm');
+          if (inDm && cfg.dm_message) inDm.value = cfg.dm_message;
+
+          const inGen = document.getElementById('lmInputGeneral');
+          if (inGen && cfg.public_reply_general) inGen.value = cfg.public_reply_general;
+
+          const inEn = document.getElementById('lmInputEnabled');
+          if (inEn && cfg.enabled !== undefined) inEn.checked = !!cfg.enabled;
+
+          // Sync Quick Toggle on Analytics Page
+          const quickToggle = document.getElementById('quickAutoCommentToggle');
+          const quickText = document.getElementById('quickAutoCommentText');
+          if (quickToggle && cfg.enabled !== undefined) quickToggle.checked = !!cfg.enabled;
+          if (quickText && cfg.enabled !== undefined) {
+            quickText.textContent = cfg.enabled ? 'ON' : 'OFF';
+            quickText.style.color = cfg.enabled ? 'var(--success)' : 'var(--danger)';
+          }
+
+          const statusBadge = document.getElementById('leadMagnetStatusBadge');
+          if (statusBadge) {
+            statusBadge.textContent = cfg.enabled ? 'Active' : 'Paused';
+            statusBadge.style.color = cfg.enabled ? 'var(--success)' : 'var(--danger)';
+            statusBadge.style.background = cfg.enabled ? 'rgba(72, 185, 149, 0.2)' : 'rgba(233, 118, 141, 0.2)';
+          }
+
+          const logs = data.logs || [];
+          const countEl = document.getElementById('lmRecentCount');
+          if (countEl) countEl.textContent = `${logs.length} interactions logged`;
+
+          const logContainer = document.getElementById('lmRecentLogs');
+          if (logContainer) {
+            if (logs.length === 0) {
+              logContainer.innerHTML = 'Active auto-engager runs every 2 minutes for new comments on your Facebook & Instagram posts.';
+            } else {
+              logContainer.innerHTML = '<b>Recent Activity:</b> ' + logs.slice(0, 3).map(l => 
+                `<span style="margin-right: 12px; display: inline-block;">• <b>${escapeHtml(l.sender)}</b>: "${escapeHtml(l.text.slice(0, 25))}" ➔ <i>${escapeHtml(l.reply.slice(0, 30))}</i> ${l.dm_sent ? '📩' : ''}</span>`
+              ).join('');
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Error loading lead magnet:', e);
+      }
+    }
+
+    async function triggerLeadMagnetReply(commentId, platform, sender, commentText) {
+      if (!confirm(`Trigger instant smart reply for ${sender}'s comment:\n"${commentText}"?`)) return;
+      try {
+        showToast(`Sending reply to ${sender}...`);
+        const res = await fetch('/api/lead-magnet/trigger-reply', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            comment_id: commentId,
+            platform: platform,
+            sender_name: sender,
+            comment_text: commentText
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(data.message || 'Replied successfully!');
+          loadLeadMagnetData();
+        } else {
+          showToast(data.error || 'Failed to send reply', false);
+        }
+      } catch (err) {
+        showToast('Reply error: ' + err.message, false);
+      }
+    }
+
+    async function toggleAutoCommentFeature(isEnabled) {
+      try {
+        const res = await fetch('/api/lead-magnet/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: isEnabled })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`Auto-Comment is now ${isEnabled ? 'ACTIVE (ON)' : 'PAUSED (OFF)'}`, isEnabled);
+          loadLeadMagnetData();
+        } else {
+          showToast(data.error || 'Failed to toggle auto-comment', false);
+        }
+      } catch (err) {
+        showToast('Error: ' + err.message, false);
+      }
+    }
+
+    function toggleLeadMagnetSettingsModal() {
+      const modal = document.getElementById('leadMagnetModal');
+      if (modal) {
+        modal.style.display = modal.style.display === 'flex' ? 'none' : 'flex';
+      }
+    }
+
+    async function saveLeadMagnetSettingsFromModal() {
+      const enabled = document.getElementById('lmInputEnabled').checked;
+      const keywords = document.getElementById('lmInputKeywords').value.split(',').map(s => s.trim()).filter(Boolean);
+      const publicReplyLink = document.getElementById('lmInputPublicLink').value.trim();
+      const dmMsg = document.getElementById('lmInputDm').value.trim();
+      const publicGeneral = document.getElementById('lmInputGeneral').value.trim();
+
+      try {
+        const res = await fetch('/api/lead-magnet/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            enabled: enabled,
+            keywords: keywords,
+            public_reply_link: publicReplyLink,
+            dm_message: dmMsg,
+            public_reply_general: publicGeneral
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast('Lead magnet settings updated!');
+          toggleLeadMagnetSettingsModal();
+          loadLeadMagnetData();
+        } else {
+          showToast(data.error || 'Failed to save settings (Admin login required)', false);
+        }
+      } catch (e) {
+        showToast('Error saving settings: ' + e.message, false);
+      }
+    }
+
+    // Modal HTML Injection
+    window.addEventListener('DOMContentLoaded', () => {
+      const modalDiv = document.createElement('div');
+      modalDiv.id = 'leadMagnetModal';
+      modalDiv.style.cssText = 'display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.7); z-index:9999; align-items:center; justify-content:center; padding:16px; backdrop-filter:blur(6px);';
+      modalDiv.innerHTML = `
+        <div class="spatial-panel raised-elevation" style="max-width:540px; width:100%; background:var(--surface-color); border:1px solid var(--border-panel); border-radius:var(--radius-lg); padding:24px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <h4 style="font-size:1.1rem; font-weight:800;">⚙️ Lead Magnet & Auto-Reply Settings</h4>
+            <button class="btn-spatial btn-glass-3d" style="padding:2px 8px;" onclick="toggleLeadMagnetSettingsModal()">✕</button>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:12px; font-size:0.82rem;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input type="checkbox" id="lmInputEnabled" checked>
+              <b>Enable 2-Minute Background Auto-Engager</b>
+            </label>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Trigger Keywords (comma-separated):</label>
+              <input type="text" id="lmInputKeywords" class="spatial-input" value="link, guide, info, send, details, price, yes, free, dm">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Public Reply (when keyword matches):</label>
+              <input type="text" id="lmInputPublicLink" class="spatial-input" value="Sent! Check your inbox/DMs 📩✨">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Private DM Message (with your link):</label>
+              <textarea id="lmInputDm" class="spatial-input" rows="2">Hey there! Thanks for your comment. Here is the link you requested: https://yourwebsite.com 🚀</textarea>
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Public Reply (for normal comments/praise):</label>
+              <input type="text" id="lmInputGeneral" class="spatial-input" value="Thank you so much! Really appreciate your comment 🙌">
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+              <button class="btn-spatial btn-glass-3d" onclick="toggleLeadMagnetSettingsModal()">Cancel</button>
+              <button class="btn-spatial btn-primary-3d" onclick="saveLeadMagnetSettingsFromModal()">Save Settings</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modalDiv);
+      loadLeadMagnetData();
+    });
+
+    function persistStudioChannels() {
+      try {
+        const state = {
+          fb: document.getElementById('chkStudioFb').checked,
+          ig: document.getElementById('chkStudioIg').checked,
+          li: document.getElementById('chkStudioLi') ? document.getElementById('chkStudioLi').checked : true
+        };
+        localStorage.setItem('studioChannelToggles', JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function restoreStudioChannels() {
+      try {
+        const saved = localStorage.getItem('studioChannelToggles');
+        if (saved) {
+          const state = JSON.parse(saved);
+          if (document.getElementById('chkStudioFb') && state.fb !== undefined) document.getElementById('chkStudioFb').checked = state.fb;
+          if (document.getElementById('chkStudioIg') && state.ig !== undefined) document.getElementById('chkStudioIg').checked = state.ig;
+          if (document.getElementById('chkStudioLi') && state.li !== undefined) document.getElementById('chkStudioLi').checked = state.li;
+        }
+      } catch (e) {}
+    }
+
     // Initialize Command Studio
+    restoreStudioChannels();
     checkAuthStatus();
     checkConnection();
     loadCalendar();
     loadApprovals();
     loadLogs();
+
+    // Restore last active tab on refresh
+    try {
+      const lastTab = localStorage.getItem('activeSpatialTab');
+      if (lastTab && lastTab !== 'overview') {
+        switchSpatialTab(lastTab);
+      }
+    } catch (e) {}
   </script>
 </body>
 </html>

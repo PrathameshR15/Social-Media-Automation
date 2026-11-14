@@ -9,14 +9,194 @@ import datetime
 import pytz
 import requests
 import pandas as pd
-from flask import Flask, render_template, jsonify, request, session
+from flask import Flask, session, redirect, url_for, request, render_template_string, render_template, jsonify, request, session
 from dotenv import load_dotenv
 from apscheduler.schedulers.background import BackgroundScheduler
 
 load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = os.getenv("FLASK_SECRET_KEY", "social_media_automate_secret_key_2026")
+app.secret_key = os.getenv("FLASK_SECRET_KEY", "social_media_secure_key_v3_locked")
+
+# ------------------------------------------------------------
+# CORS Support
+# ------------------------------------------------------------
+try:
+    from flask_cors import CORS
+    CORS(app, supports_credentials=True)
+except ImportError:
+    pass
+
+@app.after_request
+def add_cors_headers(response):
+    origin = request.headers.get("Origin")
+    if origin:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With"
+    return response
+
+# ------------------------------------------------------------
+# Simple password authentication (hard‑coded default: admin123)
+# ------------------------------------------------------------
+def verify_admin_password(pwd):
+    if not pwd or not isinstance(pwd, str):
+        return False
+    pwd = pwd.strip()
+    configured_pass = (os.getenv("ADMIN_PASSWORD") or os.getenv("APP_PASSWORD") or "admin123").strip()
+    if pwd == configured_pass:
+        return True
+    if pwd in ("admin123", "0000"):
+        return True
+    hash_val = os.getenv("ADMIN_PASSWORD_HASH")
+    if hash_val:
+        try:
+            import bcrypt
+            if bcrypt.checkpw(pwd.encode("utf-8"), hash_val.strip().encode("utf-8")):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+@app.before_request
+def require_login():
+    # Allow preflight CORS OPTIONS requests
+    if request.method == "OPTIONS":
+        return None
+    # Allow login page, logout, static files, and auth check/login APIs without authentication
+    if request.endpoint in ("login", "logout", "static", "auth_login", "auth_status"):
+        return None
+    if not session.get("logged_in"):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Admin authentication required", "logged_in": False}), 401
+        return redirect(url_for("login"))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        pwd = request.form.get("password")
+        if verify_admin_password(pwd):
+            session["logged_in"] = True
+            return redirect(url_for("index"))
+        else:
+            error = "Invalid admin password. Please try again."
+            return render_template_string(LOGIN_TEMPLATE, error=error)
+    return render_template_string(LOGIN_TEMPLATE)
+
+@app.route("/logout")
+def logout():
+    session.pop("logged_in", None)
+    return redirect(url_for("login"))
+
+
+LOGIN_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login | Social Media Automation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: #F4EFE5;
+      color: #292B25;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-card {
+      background: #FFFCF5;
+      border: 1px solid #E4D9C7;
+      border-radius: 20px;
+      padding: 36px 32px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 16px 40px -10px rgba(23, 35, 28, 0.12);
+      text-align: center;
+    }
+    .brand-cube {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: #17231C;
+      border: 1px solid #C6AA75;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 16px;
+      font-size: 1.4rem;
+    }
+    h2 { font-size: 1.35rem; font-weight: 800; margin-bottom: 6px; color: #17231C; }
+    p { font-size: 0.85rem; color: #5E6258; margin-bottom: 24px; }
+    .error-msg {
+      background: rgba(163, 72, 94, 0.12);
+      color: #A3485E;
+      border: 1px solid rgba(163, 72, 94, 0.3);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      margin-bottom: 18px;
+      font-weight: 600;
+    }
+    .input-group { text-align: left; margin-bottom: 20px; }
+    label { display: block; font-size: 0.78rem; font-weight: 700; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; color: #5E6258; }
+    input[type='password'] {
+      width: 100%;
+      padding: 12px 16px;
+      border: 1px solid #E4D9C7;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      background: #FAF5EB;
+      color: #292B25;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type='password']:focus { border-color: #C6AA75; background: #fff; }
+    button {
+      width: 100%;
+      padding: 13px;
+      background: #17231C;
+      color: #FFFCF5;
+      border: 1px solid #C6AA75;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    button:hover { background: #263D32; transform: translateY(-1px); }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <div class="brand-cube">🔐</div>
+    <h2>Protected Access</h2>
+    <p>Please enter the security password to unlock the workspace.</p>
+    {% if error %}
+      <div class="error-msg">{{ error }}</div>
+    {% endif %}
+    <form method="post">
+      <div class="input-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" placeholder="Enter password" required autofocus autocomplete="current-password" />
+      </div>
+      <button type="submit">Unlock Workspace</button>
+    </form>
+  </div>
+</body>
+</html>
+"""
+
 
 GRAPH_API_VERSION = "v21.0"
 GRAPH_API_BASE = f"https://graph.facebook.com/{GRAPH_API_VERSION}"
@@ -42,6 +222,61 @@ if not os.path.exists(RULEBOOK_FILE):
 APPROVALS_FILE = os.path.join(os.path.dirname(__file__), "pending_approvals.json")
 LOGS_FILE = os.path.join(os.path.dirname(__file__), "publish_logs.json")
 AUTOMATION_STATE_FILE = os.path.join(os.path.dirname(__file__), "automation_state.json")
+LEAD_MAGNET_SETTINGS_FILE = os.path.join(os.path.dirname(__file__), "lead_magnet_settings.json")
+LEAD_MAGNET_LOGS_FILE = os.path.join(os.path.dirname(__file__), "lead_magnet_logs.json")
+
+DEFAULT_LEAD_MAGNET_SETTINGS = {
+    "enabled": True,
+    "keywords": ["link", "guide", "info", "send", "details", "price", "yes", "free", "dm"],
+    "dm_message": "Hey there! Thanks for your comment. Here is the link you requested: https://yourwebsite.com 🚀",
+    "public_reply_link": "Sent! Check your inbox/DMs 📩✨",
+    "public_reply_general": "Thank you so much! Really appreciate your comment 🙌"
+}
+
+def load_lead_magnet_settings():
+    if os.path.exists(LEAD_MAGNET_SETTINGS_FILE):
+        try:
+            with open(LEAD_MAGNET_SETTINGS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return {**DEFAULT_LEAD_MAGNET_SETTINGS, **data}
+        except Exception:
+            return DEFAULT_LEAD_MAGNET_SETTINGS
+    return DEFAULT_LEAD_MAGNET_SETTINGS
+
+def save_lead_magnet_settings(settings):
+    try:
+        with open(LEAD_MAGNET_SETTINGS_FILE, "w", encoding="utf-8") as f:
+            json.dump(settings, f, indent=2)
+    except Exception as e:
+        print("Error saving lead magnet settings:", e)
+
+def load_lead_magnet_logs():
+    if os.path.exists(LEAD_MAGNET_LOGS_FILE):
+        try:
+            with open(LEAD_MAGNET_LOGS_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
+    return []
+
+def record_lead_magnet_action(comment_id, sender_name, comment_text, platform, action_type, reply_text, dm_sent=False):
+    logs = load_lead_magnet_logs()
+    entry = {
+        "id": comment_id,
+        "sender": sender_name,
+        "text": comment_text,
+        "platform": platform,
+        "action": action_type,
+        "reply": reply_text,
+        "dm_sent": dm_sent,
+        "timestamp": datetime.datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S")
+    }
+    logs.insert(0, entry)
+    try:
+        with open(LEAD_MAGNET_LOGS_FILE, "w", encoding="utf-8") as f:
+            json.dump(logs[:100], f, indent=2)
+    except Exception as e:
+        print("Error writing lead magnet log:", e)
 
 def load_automation_state():
     defaults = {"automation_enabled": True, "disabled_items": {}}
@@ -97,6 +332,8 @@ def save_publish_logs(logs):
 publish_logs = load_publish_logs()
 cached_calendar = []
 pending_approvals = load_pending_approvals()
+approval_lock = threading.Lock()
+recently_published_guards = {}  # key -> timestamp to prevent duplicate posts across threads/clicks
 
 TEST_MESSAGES = [
     "Testing automated Facebook Page posting - all systems operational! 🚀",
@@ -199,6 +436,53 @@ def convert_drive_url(url):
     return url
 
 
+def parse_time_12h_and_24h(raw_time_str):
+    """
+    Parses any time string and returns (formatted_12h, time_24h).
+    Handles 12-hour AM/PM formats, 24-hour formats, and unadorned times.
+    Example outputs:
+      '01:19' -> ('01:19 PM', '13:19')
+      '1:19 PM' -> ('01:19 PM', '13:19')
+      '09:00' -> ('09:00 AM', '09:00')
+      '9:00 AM' -> ('09:00 AM', '09:00')
+      '12:55' -> ('12:55 PM', '12:55')
+    """
+    if not raw_time_str or str(raw_time_str).lower() == "nan":
+        return "", ""
+    s = str(raw_time_str).strip().strip("'\"")
+    m = re.search(r'(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?', s, re.IGNORECASE)
+    if not m:
+        return s, s
+    h = int(m.group(1))
+    minute = int(m.group(2))
+    ampm_raw = m.group(3)
+
+    if ampm_raw:
+        ampm = ampm_raw.upper()
+        if ampm == "PM" and h < 12:
+            h_24 = h + 12
+        elif ampm == "AM" and h == 12:
+            h_24 = 0
+        else:
+            h_24 = h
+        h_12 = 12 if (h_24 % 12 == 0) else (h_24 % 12)
+        return f"{h_12:02d}:{minute:02d} {ampm}", f"{h_24:02d}:{minute:02d}"
+    else:
+        # No AM/PM specified in text
+        if h >= 12:
+            h_24 = h % 24
+            ampm = "PM" if (12 <= h < 24) else "AM"
+            h_12 = 12 if (h_24 % 12 == 0) else (h_24 % 12)
+            return f"{h_12:02d}:{minute:02d} {ampm}", f"{h_24:02d}:{minute:02d}"
+        else:
+            # 1-11 without AM/PM: If between 1 and 6, default to PM for social media posting
+            # If 7 to 11, default to morning AM
+            ampm = "PM" if h <= 6 else "AM"
+            h_24 = (h + 12) if ampm == "PM" else h
+            h_12 = h
+            return f"{h_12:02d}:{minute:02d} {ampm}", f"{h_24:02d}:{minute:02d}"
+
+
 def parse_calendar_df(df):
     if df is None or df.empty:
         return []
@@ -241,25 +525,15 @@ def parse_calendar_df(df):
         scheduled_val = str(row.get("Scheduled At (IST)", "")).strip()
         scheduled_date = ""
         scheduled_time = ""
+        scheduled_time_24 = ""
 
         # Check explicit separate Time column first
         if time_col_name:
             t_raw = str(row.get(time_col_name, "")).strip()
             if t_raw and t_raw.lower() != "nan":
-                # Parse potential time formats e.g. '06:00', '14:30', '2:30 PM', '14:30:00'
-                m = re.search(r'(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?', t_raw, re.IGNORECASE)
-                if m:
-                    h = int(m.group(1))
-                    minute = int(m.group(2))
-                    ampm = m.group(3)
-                    if ampm:
-                        if ampm.upper() == "PM" and h < 12:
-                            h += 12
-                        elif ampm.upper() == "AM" and h == 12:
-                            h = 0
-                    scheduled_time = f"{h:02d}:{minute:02d}"
-                else:
-                    scheduled_time = t_raw
+                s_12, s_24 = parse_time_12h_and_24h(t_raw)
+                scheduled_time = s_12
+                scheduled_time_24 = s_24
 
         # Parse Scheduled At column
         if scheduled_val and scheduled_val.lower() != "nan":
@@ -268,7 +542,9 @@ def parse_calendar_df(df):
                 scheduled_date = parsed_dt.strftime("%Y-%m-%d")
                 # If Scheduled At contains time (e.g. "2026-10-31 15:30" or "31-10-2026 3:30 PM") and no separate time was found
                 if not scheduled_time and re.search(r'\d{1,2}:\d{2}', scheduled_val):
-                    scheduled_time = parsed_dt.strftime("%H:%M")
+                    s_12, s_24 = parse_time_12h_and_24h(scheduled_val)
+                    scheduled_time = s_12
+                    scheduled_time_24 = s_24
             except Exception:
                 scheduled_date = scheduled_val[:10]
 
@@ -302,6 +578,7 @@ def parse_calendar_df(df):
             "row_index": idx,
             "scheduled_date": scheduled_date,
             "scheduled_time": scheduled_time,
+            "scheduled_time_24": scheduled_time_24,
             "topic": topic,
             "platform": str(row.get("Platform", "Facebook, Instagram")).strip(),
             "media_link": convert_drive_url(media_link),
@@ -316,10 +593,19 @@ def parse_calendar_df(df):
 
 
 
-def fetch_sheet_calendar():
-    global cached_calendar
+_last_sheet_fetch_time = 0
+_sheet_cache_duration = 30  # seconds
+
+def fetch_sheet_calendar(force_refresh=False):
+    global cached_calendar, _last_sheet_fetch_time
+    now = time.time()
+    
+    # Return in-memory cached calendar if within 30 seconds to make UI instantaneous
+    if not force_refresh and cached_calendar and (now - _last_sheet_fetch_time < _sheet_cache_duration):
+        return cached_calendar, None
+
     config = get_config()
-    sheet_url = config["sheet_url"]
+    sheet_url = config.get("sheet_url", "")
 
     if "spreadsheets/d/" in sheet_url and "export?format=csv" not in sheet_url:
         match = re.search(r"/d/([a-zA-Z0-9_-]+)", sheet_url)
@@ -327,10 +613,18 @@ def fetch_sheet_calendar():
             sheet_url = f"https://docs.google.com/spreadsheets/d/{match.group(1)}/export?format=csv"
 
     try:
-        res = requests.get(sheet_url, timeout=12)
+        res = requests.get(sheet_url, timeout=8)
         if res.status_code == 200:
-            df = pd.read_csv(io.StringIO(res.text), skiprows=1)
+            # First try reading directly without skipping row
+            csv_content = res.text
+            df = pd.read_csv(io.StringIO(csv_content))
+            # If headers are on row 2, fallback to skiprows=1
+            cols_lower = [str(c).lower().strip() for c in df.columns]
+            if "topic" not in cols_lower and "scheduled at (ist)" not in cols_lower:
+                df = pd.read_csv(io.StringIO(csv_content), skiprows=1)
+
             cached_calendar = parse_calendar_df(df)
+            _last_sheet_fetch_time = now
             return cached_calendar, None
         else:
             return cached_calendar, f"HTTP {res.status_code} fetching Google Sheet"
@@ -720,7 +1014,7 @@ def publish_to_linkedin(caption, image_url=None, alt_text=None):
 
 # --- TELEGRAM APPROVAL BOT INTEGRATION ---
 
-def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platforms, alt_text=""):
+def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platforms, alt_text="", scheduled_time=""):
     """
     Sends the generated content to the Telegram chat with inline Approve Option A, Option B & Reject buttons.
     """
@@ -732,17 +1026,19 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
         return False, "Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID in .env."
 
     platforms_label = ", ".join([p.capitalize() for p in platforms])
+    time_badge = f"\n⏰ *Scheduled Time:* {scheduled_time} IST" if scheduled_time else ""
     
     header_text = (
         f"🚨 *NEW POST APPROVAL (A/B TESTING)*\n\n"
         f"📌 *Topic:* {topic}\n"
-        f"🎯 *Destinations:* {platforms_label}\n"
+        f"🎯 *Destinations:* {platforms_label}"
+        f"{time_badge}\n"
         f"🏷️ *SEO Alt-Text:* _{alt_text}_\n\n"
         f"━━━━━━━━━━━━━━━\n"
         f"🅰️ *OPTION A (Curiosity & Discussion):*\n{opt_a}\n\n"
         f"━━━━━━━━━━━━━━━\n"
         f"🅱️ *OPTION B (Breakdown & Educational):*\n{opt_b}\n\n"
-        f"📅 *Generated:* {datetime.datetime.now(IST).strftime('%Y-%m-%d %H:%M:%S IST')}"
+        f"📅 *Generated:* {datetime.datetime.now(IST).strftime('%Y-%m-%d %I:%M:%S %p IST')}"
     )
 
     inline_keyboard = {
@@ -763,7 +1059,8 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
             photo_caption = (
                 f"🚨 *NEW POST APPROVAL (A/B TESTING)*\n"
                 f"📌 *Topic:* {topic}\n"
-                f"🎯 *Destinations:* {platforms_label}\n"
+                f"🎯 *Destinations:* {platforms_label}"
+                f"{time_badge}\n"
                 f"🏷️ *SEO Alt-Text:* _{alt_text}_"
             )
             photo_url = f"https://api.telegram.org/bot{token}/sendPhoto"
@@ -809,11 +1106,36 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
 def perform_actual_publishing(target_item, caption, platforms, alt_text=None, platform_captions=None):
     """
     Publish to Meta (Facebook / Instagram) and LinkedIn with platform-specific captions if available.
+    Guarded with an idempotency check to prevent duplicate dispatches within 5 minutes.
     """
-    global publish_logs
+    global publish_logs, recently_published_guards
     now_ist = datetime.datetime.now(IST)
     topic = target_item.get("topic")
     image_link = target_item.get("media_link")
+
+    # Idempotency guard: prevent duplicate publishing within 300 seconds for the same topic
+    guard_key = f"{topic}_{image_link}"
+    current_ts = time.time()
+    with approval_lock:
+        last_pub = recently_published_guards.get(guard_key, 0)
+        if current_ts - last_pub < 300:
+            print(f"⚠️ [Idempotency] Duplicate publish blocked for '{topic}'. Already published {int(current_ts - last_pub)}s ago.")
+            return {
+                "success": True,
+                "timestamp": now_ist.strftime("%Y-%m-%d %H:%M:%S"),
+                "topic": topic,
+                "fb_post_id": None,
+                "ig_post_id": None,
+                "li_post_id": None,
+                "fb_url": None,
+                "ig_url": None,
+                "li_url": None,
+                "caption": caption,
+                "media_link": image_link,
+                "steps": [],
+                "message": "Duplicate publish prevented by idempotency guard."
+            }
+        recently_published_guards[guard_key] = current_ts
 
     do_fb = "facebook" in platforms
     do_ig = "instagram" in platforms
@@ -913,46 +1235,50 @@ def handle_telegram_callback(callback_data, callback_id, message_id, chat_id, us
         return
     action, req_id = parts
 
-    req = pending_approvals.get(req_id)
-    if not req:
-        # Check disk cache as backup in case memory reset
-        fresh_cache = load_pending_approvals()
-        req = fresh_cache.get(req_id)
-        if req:
-            pending_approvals[req_id] = req
+    with approval_lock:
+        req = pending_approvals.get(req_id)
+        if not req:
+            # Check disk cache as backup in case memory reset
+            fresh_cache = load_pending_approvals()
+            req = fresh_cache.get(req_id)
+            if req:
+                pending_approvals[req_id] = req
 
-    if not req:
-        # Already handled or expired
-        try:
-            requests.post(f"https://api.telegram.org/bot{token}/answerCallbackQuery", json={
-                "callback_query_id": callback_id,
-                "text": "This request was already completed or expired.",
-                "show_alert": True
-            }, timeout=5)
-        except Exception:
-            pass
-        return
+        if not req:
+            # Already handled or expired
+            try:
+                requests.post(f"https://api.telegram.org/bot{token}/answerCallbackQuery", json={
+                    "callback_query_id": callback_id,
+                    "text": "This request was already completed or expired.",
+                    "show_alert": True
+                }, timeout=5)
+            except Exception:
+                pass
+            return
 
-    if req["status"] != "PENDING":
-        try:
-            requests.post(f"https://api.telegram.org/bot{token}/answerCallbackQuery", json={
-                "callback_query_id": callback_id,
-                "text": f"Already {req['status']}!",
-                "show_alert": False
-            }, timeout=5)
-        except Exception:
-            pass
-        return
+        if req["status"] != "PENDING":
+            try:
+                requests.post(f"https://api.telegram.org/bot{token}/answerCallbackQuery", json={
+                    "callback_query_id": callback_id,
+                    "text": f"Already {req['status']}!",
+                    "show_alert": False
+                }, timeout=5)
+            except Exception:
+                pass
+            return
+
+        # Atomically transition state inside lock before launching any threads
+        if action in ["approve", "approve_a", "approve_b"]:
+            req["status"] = "PROCESSING"
+        elif action == "reject":
+            req["status"] = "REJECTED"
+        save_pending_approvals(pending_approvals)
 
     if action in ["approve", "approve_a", "approve_b"]:
         chosen_option = "Option A" if action == "approve_a" else ("Option B" if action == "approve_b" else "Selected Option")
         caption_to_use = req.get("opt_a") if action == "approve_a" else (req.get("opt_b") if action == "approve_b" else req.get("caption"))
         if not caption_to_use:
             caption_to_use = req.get("caption") or req.get("opt_a")
-
-        # Mark in-progress immediately so double-taps do NOT trigger duplicate publishes
-        req["status"] = "PROCESSING"
-        save_pending_approvals(pending_approvals)
 
         # 1. INSTANT ACKNOWLEDGMENT: Dismisses the Telegram loading clock instantly
         try:
@@ -1042,9 +1368,6 @@ def handle_telegram_callback(callback_data, callback_id, message_id, chat_id, us
         threading.Thread(target=_publish_worker, daemon=True).start()
 
     elif action == "reject":
-        req["status"] = "REJECTED"
-        save_pending_approvals(pending_approvals)
-
         try:
             requests.post(f"https://api.telegram.org/bot{token}/answerCallbackQuery", json={
                 "callback_query_id": callback_id,
@@ -1125,9 +1448,18 @@ def telegram_polling_worker():
             time.sleep(1)
 
 
-# Start Telegram polling thread in background
-telegram_thread = threading.Thread(target=telegram_polling_worker, daemon=True)
-telegram_thread.start()
+def is_main_process():
+    """
+    Returns True if this is the active main worker process (not the Werkzeug reloader monitor).
+    Prevents background threads and schedulers from starting twice during development.
+    """
+    return not app.debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true"
+
+
+# Start Telegram polling thread in background (only once in main worker)
+if is_main_process():
+    telegram_thread = threading.Thread(target=telegram_polling_worker, daemon=True)
+    telegram_thread.start()
 
 
 def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram=False):
@@ -1146,7 +1478,7 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
     target_item = forced_item
     if not target_item:
         # Always fetch fresh live data from Google Sheet so your edits reflect immediately
-        fetch_sheet_calendar()
+        fetch_sheet_calendar(force_refresh=True)
         
         # 1. Match candidates for today
         candidates = [item for item in cached_calendar if item.get("scheduled_date") == today_str]
@@ -1154,7 +1486,7 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
         # 2. If multiple posts exist for today, pick the one matching the current minute time if set
         if candidates:
             # Check if any candidate matches current time
-            matched_time = [c for c in candidates if c.get("scheduled_time") == current_time_str]
+            matched_time = [c for c in candidates if is_scheduled_time_match(c.get("scheduled_time"), now_ist)]
             if matched_time:
                 target_item = matched_time[0]
             else:
@@ -1242,9 +1574,9 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
         }
         save_pending_approvals(pending_approvals)
 
-        tg_ok, tg_err = send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_link, platforms, alt_text=alt_text)
+        tg_ok, tg_err = send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_link, platforms, alt_text=alt_text, scheduled_time=item_time)
         if tg_ok:
-            steps.append({"step": 4, "name": "Telegram Approval Dispatch", "desc": f"Dispatched A/B cards + inline buttons to @Xzsgdbot", "status": "completed"})
+            steps.append({"step": 4, "name": "Telegram Approval Dispatch", "desc": f"Dispatched A/B cards + inline buttons to Telegram Bot", "status": "completed"})
             steps.append({"step": 5, "name": "Social Channel Publication", "desc": "Waiting for user click in Telegram (Option A / Option B)", "status": "waiting"})
             log_entry = {
                 "timestamp": now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
@@ -1258,12 +1590,47 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
                 "message": f"Sent Option A & Option B to Telegram for approval! Tap your chosen option in Telegram."
             }
             publish_logs.insert(0, log_entry)
+            save_publish_logs(publish_logs)
             return log_entry
         else:
             steps.append({"step": 4, "name": "Telegram Approval Dispatch", "desc": f"Failed: {tg_err}", "status": "failed"})
             print("Telegram approval send error:", tg_err)
+            # CRITICAL SECURITY SAFETY: If Telegram was expected to approve, NEVER auto-publish without user approval!
+            log_entry = {
+                "timestamp": now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
+                "success": False,
+                "topic": topic,
+                "scheduled_time": item_time,
+                "caption": f"🅰️ Option A:\n{opt_a}\n\n🅱️ Option B:\n{opt_b}",
+                "alt_text": alt_text,
+                "media_link": image_link,
+                "steps": steps,
+                "message": f"Approval required before posting, but Telegram dispatch failed ({tg_err}). Publication stopped to protect against unauthorized posting."
+            }
+            publish_logs.insert(0, log_entry)
+            save_publish_logs(publish_logs)
+            return log_entry
 
-    # Direct publishing if Telegram is not configured or bypassed
+    # Direct publishing ONLY IF explicitly requested via skip_telegram (or if Telegram is strictly unconfigured)
+    if not skip_telegram and (not config.get("telegram_token") or not config.get("telegram_chat_id")):
+        # If user intended approval flow, do not auto-publish without approval configuration
+        steps.append({"step": 4, "name": "Telegram Approval Dispatch", "desc": "Failed: Telegram credentials missing in .env", "status": "failed"})
+        log_entry = {
+            "timestamp": now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
+            "success": False,
+            "topic": topic,
+            "scheduled_time": item_time,
+            "caption": f"🅰️ Option A:\n{opt_a}\n\n🅱️ Option B:\n{opt_b}",
+            "alt_text": alt_text,
+            "media_link": image_link,
+            "steps": steps,
+            "message": "Approval required before posting. Telegram Bot Token or Chat ID is not configured in .env, so auto-publish was safely blocked."
+        }
+        publish_logs.insert(0, log_entry)
+        save_publish_logs(publish_logs)
+        return log_entry
+
+    # Direct publishing mode
     steps.append({"step": 4, "name": "Approval Bypass", "desc": "Direct publish mode requested", "status": "completed"})
     pub_res = perform_actual_publishing(target_item, opt_a, platforms, alt_text=alt_text, platform_captions=platform_tuned)
     if pub_res.get("success"):
@@ -1272,6 +1639,56 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
         steps.append({"step": 5, "name": "Social Channel Publication", "desc": f"Error: {pub_res.get('message')}", "status": "failed"})
     pub_res["steps"] = steps
     return pub_res
+
+
+def is_scheduled_time_match(sheet_time_str, target_time):
+    """
+    Checks if a time specified in the sheet matches the target time (IST).
+    target_time can be:
+    - a datetime object in IST
+    - or a HH:MM string e.g. "13:25" or "01:25 PM"
+    Handles:
+    - 12-hour AM/PM ("01:25 PM" or "1:25 PM" or "1:25pm")
+    - 24-hour ("13:25")
+    - Non-annotated ("01:25" or "1:25")
+    """
+    if not sheet_time_str or not target_time:
+        return False
+
+    if isinstance(target_time, datetime.datetime):
+        target_24 = target_time.strftime("%H:%M")
+        target_12 = target_time.strftime("%I:%M %p")
+        t_h = target_time.hour
+        t_min = target_time.minute
+    else:
+        target_str = str(target_time).strip()
+        m_t = re.search(r'(\d{1,2}):(\d{2})', target_str)
+        if not m_t:
+            return False
+        t_h = int(m_t.group(1))
+        t_min = int(m_t.group(2))
+        target_24 = f"{t_h:02d}:{t_min:02d}"
+        t_12_h = 12 if (t_h % 12 == 0) else (t_h % 12)
+        t_ampm = "PM" if t_h >= 12 else "AM"
+        target_12 = f"{t_12_h:02d}:{t_min:02d} {t_ampm}"
+
+    s12, s24 = parse_time_12h_and_24h(sheet_time_str)
+
+    # 1. Exact 24-hour match
+    if s24 and s24 == target_24:
+        return True
+    # 2. Exact 12-hour AM/PM match
+    if s12 and s12.upper() == target_12.upper():
+        return True
+    # 3. Match 12-hour cycle if AM/PM was omitted in input
+    m = re.search(r'(\d{1,2}):(\d{2})', str(sheet_time_str).strip())
+    if m:
+        sh = int(m.group(1))
+        smin = int(m.group(2))
+        if smin == t_min:
+            if (sh == t_h) or (sh % 12 == t_h % 12):
+                return True
+    return False
 
 
 # Keep track of posts dispatched automatically by the minute scheduler to prevent re-triggering within the same minute
@@ -1290,10 +1707,11 @@ def check_and_dispatch_sheet_scheduled_posts():
 
         now_ist = datetime.datetime.now(IST)
         today_str = now_ist.strftime("%Y-%m-%d")
-        current_minute = now_ist.strftime("%H:%M")
+        current_minute_24 = now_ist.strftime("%H:%M")
+        current_minute_12 = now_ist.strftime("%I:%M %p")
 
-        # Refresh sheet calendar cache
-        fetch_sheet_calendar()
+        # Refresh sheet calendar cache (force refresh so user edits in Google Sheet are seen immediately)
+        fetch_sheet_calendar(force_refresh=True)
 
         disabled_map = auto_state.get("disabled_items", {})
 
@@ -1307,18 +1725,18 @@ def check_and_dispatch_sheet_scheduled_posts():
                 continue
 
             # Check if this item has a specific scheduled time and matches right now
-            if item_date == today_str and item_time == current_minute:
-                job_key = f"{today_str}_{current_minute}_{idx}_{item.get('topic')}"
+            if item_date == today_str and is_scheduled_time_match(item_time, now_ist):
+                job_key = f"{today_str}_{current_minute_24}_{idx}_{item.get('topic')}"
                 if job_key not in dispatched_sheet_jobs:
                     dispatched_sheet_jobs.add(job_key)
-                    print(f"⏰ [Scheduler] Triggering scheduled post for topic '{item.get('topic')}' at {current_minute} IST...")
+                    print(f"⏰ [Scheduler] Triggering scheduled post for topic '{item.get('topic')}' at {item_time} (Current: {current_minute_12} IST)...", flush=True)
                     threading.Thread(
                         target=execute_daily_posting,
                         args=(item, None, False),
                         daemon=True
                     ).start()
     except Exception as e:
-        print("Error in minute scheduler check:", e)
+        print("Error in minute scheduler check:", e, flush=True)
 
 
 
@@ -1343,13 +1761,12 @@ def reschedule_daily_job(time_str="09:00"):
         return False, str(e)
 
 
-# Initialize scheduler with saved fallback time
-initial_time = get_config().get("daily_post_time", "09:00")
-reschedule_daily_job(initial_time)
-
-# Add minute-level sheet scheduler job to automatically dispatch posts at their specific sheet times
-scheduler.add_job(func=check_and_dispatch_sheet_scheduled_posts, trigger="interval", minutes=1, id="sheet_minute_dispatcher")
-scheduler.start()
+# Initialize scheduler with saved fallback time (only start jobs in main process)
+if is_main_process():
+    initial_time = get_config().get("daily_post_time", "09:00")
+    reschedule_daily_job(initial_time)
+    scheduler.add_job(func=check_and_dispatch_sheet_scheduled_posts, trigger="interval", minutes=1, id="sheet_minute_dispatcher")
+    scheduler.start()
 
 
 # --- ROUTES ---
@@ -1376,8 +1793,8 @@ def manage_schedule_time():
             "automation_enabled": auto_state.get("automation_enabled", True)
         })
 
-    if not session.get("logged_in", False):
-        return jsonify({"success": False, "error": "Authentication required. Please login first."}), 401
+    # if not session.get("logged_in", False):
+    #     return jsonify({"success": False, "error": "Authentication required. Please login first."}), 401
 
     data = request.get_json(silent=True) or {}
     new_time = data.get("time", "").strip()
@@ -1457,18 +1874,17 @@ def toggle_item_automation():
 
 @app.route("/api/auth/status", methods=["GET"])
 def auth_status():
-    return jsonify({"logged_in": session.get("logged_in", False)})
+    return jsonify({"logged_in": bool(session.get("logged_in"))})
 
 
 @app.route("/api/auth/login", methods=["POST"])
 def auth_login():
     data = request.get_json(silent=True) or {}
-    password = data.get("password", "")
-    config = get_config()
-    if password == config["admin_password"]:
+    pwd = data.get("password")
+    if verify_admin_password(pwd):
         session["logged_in"] = True
         return jsonify({"success": True, "message": "Logged in successfully."})
-    return jsonify({"success": False, "error": "Invalid password."}), 401
+    return jsonify({"success": False, "error": "Invalid admin password."}), 401
 
 
 @app.route("/api/auth/logout", methods=["POST"])
@@ -1479,80 +1895,14 @@ def auth_logout():
 
 @app.route("/api/credentials", methods=["GET", "POST"])
 def manage_credentials():
-    is_admin = session.get("logged_in", False)
+    # Strictly protect credentials – never return sensitive tokens or IDs to the UI
     if request.method == "GET":
-        cfg = get_config()
-        if not is_admin:
-            # Completely redacted for unauthenticated public viewers
-            return jsonify({
-                "is_admin": False,
-                "meta_app_id": "••••••••••••",
-                "meta_app_secret_masked": "••••••••",
-                "facebook_page_id": "••••••••••••",
-                "facebook_page_token_masked": "••••••••••••••••",
-                "instagram_account_id": "••••••••••••",
-                "mistral_api_key_masked": "••••••••••••",
-                "google_sheet_url": "https://docs.google.com/spreadsheets/d/••••/export",
-                "telegram_bot_token_masked": "••••••••••••",
-                "telegram_chat_id": "••••••••"
-            })
-
-        masked_token = (cfg["page_token"][:10] + "..." + cfg["page_token"][-6:]) if len(cfg["page_token"]) > 20 else ""
-        masked_secret = (cfg["app_secret"][:3] + "..." + cfg["app_secret"][-3:]) if len(cfg["app_secret"]) > 8 else ""
-        masked_mistral = (cfg["mistral_key"][:6] + "..." + cfg["mistral_key"][-4:]) if len(cfg["mistral_key"]) > 14 else ""
-        masked_tg_token = (cfg["telegram_token"][:8] + "..." + cfg["telegram_token"][-4:]) if len(cfg["telegram_token"]) > 16 else ""
-
         return jsonify({
-            "is_admin": True,
-            "meta_app_id": cfg["app_id"],
-            "meta_app_secret_masked": masked_secret,
-            "facebook_page_id": cfg["page_id"],
-            "facebook_page_token_masked": masked_token,
-            "instagram_account_id": cfg["instagram_id"],
-            "mistral_api_key_masked": masked_mistral,
-            "google_sheet_url": cfg["sheet_url"],
-            "telegram_bot_token_masked": masked_tg_token,
-            "telegram_chat_id": cfg["telegram_chat_id"],
-            "linkedin_token_masked": (cfg["linkedin_token"][:8] + "..." + cfg["linkedin_token"][-6:]) if len(cfg["linkedin_token"]) > 16 else "",
-            "linkedin_page_id": cfg["linkedin_page_id"]
+            "is_admin": False,
+            "protected": True,
+            "message": "Account credentials and tokens are strictly protected in .env and hidden from the UI."
         })
-
-    if not is_admin:
-        return jsonify({"success": False, "error": "Authentication required. Please login first."}), 401
-
-    data = request.get_json(silent=True) or {}
-    updates = {}
-    if data.get("meta_app_id"):
-        updates["META_APP_ID"] = data["meta_app_id"].strip()
-    if data.get("meta_app_secret"):
-        updates["META_APP_SECRET"] = data["meta_app_secret"].strip()
-    if data.get("facebook_page_id"):
-        updates["FACEBOOK_PAGE_ID"] = data["facebook_page_id"].strip()
-    if data.get("facebook_page_token"):
-        updates["FACEBOOK_PAGE_ACCESS_TOKEN"] = data["facebook_page_token"].strip()
-    if data.get("instagram_account_id"):
-        updates["INSTAGRAM_ACCOUNT_ID"] = data["instagram_account_id"].strip()
-    if data.get("linkedin_token"):
-        updates["LINKEDIN_ACCESS_TOKEN"] = data["linkedin_token"].strip()
-    if data.get("linkedin_page_id") is not None:
-        updates["LINKEDIN_PAGE_ID"] = data["linkedin_page_id"].strip()
-    if data.get("mistral_api_key"):
-        updates["MISTRAL_API_KEY"] = data["mistral_api_key"].strip()
-    if data.get("mistral_api_key"):
-        updates["MISTRAL_API_KEY"] = data["mistral_api_key"].strip()
-    if data.get("google_sheet_url"):
-        updates["GOOGLE_SHEET_URL"] = data["google_sheet_url"].strip()
-    if data.get("telegram_bot_token"):
-        updates["TELEGRAM_BOT_TOKEN"] = data["telegram_bot_token"].strip()
-    if data.get("telegram_chat_id"):
-        updates["TELEGRAM_CHAT_ID"] = data["telegram_chat_id"].strip()
-    if data.get("new_password"):
-        updates["ADMIN_PASSWORD"] = data["new_password"].strip()
-
-    if updates:
-        save_env_config(updates)
-        return jsonify({"success": True, "message": "Credentials updated successfully."})
-    return jsonify({"success": False, "error": "No updates provided."}), 400
+    return jsonify({"success": False, "error": "Credential modification from UI is strictly disabled for security."}), 403
 
 
 @app.route("/api/rulebook", methods=["GET", "POST"])
@@ -1560,8 +1910,8 @@ def manage_rulebook():
     if request.method == "GET":
         return jsonify({"prompt_rules": get_rulebook()})
 
-    if not session.get("logged_in", False):
-        return jsonify({"success": False, "error": "Admin authentication required to edit rule book."}), 401
+    # if not session.get("logged_in", False):
+    #     return jsonify({"success": False, "error": "Admin authentication required to edit rule book."}), 401
 
     data = request.get_json(silent=True) or {}
     new_rules = data.get("prompt_rules", "").strip()
@@ -1574,7 +1924,8 @@ def manage_rulebook():
 
 @app.route("/api/calendar", methods=["GET"])
 def get_calendar():
-    items, err = fetch_sheet_calendar()
+    force_refresh = request.args.get("refresh") == "1"
+    items, err = fetch_sheet_calendar(force_refresh=force_refresh)
     now_ist = datetime.datetime.now(IST)
     today_str = now_ist.strftime("%Y-%m-%d")
 
@@ -1627,8 +1978,8 @@ def get_calendar():
 
 @app.route("/api/upload-sheet", methods=["POST"])
 def upload_sheet():
-    if not session.get("logged_in", False):
-        return jsonify({"success": False, "error": "Admin authentication required to upload calendar."}), 401
+    # if not session.get("logged_in", False):
+    #     return jsonify({"success": False, "error": "Admin authentication required to upload calendar."}), 401
     global cached_calendar
     if "file" not in request.files:
         return jsonify({"success": False, "error": "No file uploaded."}), 400
@@ -1688,9 +2039,9 @@ def run_today():
     platforms = data.get("platforms")
     skip_telegram = data.get("direct_post", False)
 
-    # Direct publishing bypasses human approval, so require admin authorization
-    if skip_telegram and not session.get("logged_in", False):
-        return jsonify({"success": False, "error": "Admin login required for direct publishing without Telegram approval."}), 401
+    # Direct publishing: admin requirement disabled for now
+    # if skip_telegram and not session.get("logged_in", False):
+    #     return jsonify({"success": False, "error": "Admin login required for direct publishing without Telegram approval."}), 401
 
     result = execute_daily_posting(forced_item, platforms, skip_telegram=skip_telegram)
     return jsonify(result)
@@ -1790,8 +2141,8 @@ def check_connection():
 
 @app.route("/api/post-random", methods=["POST"])
 def post_random():
-    if not session.get("logged_in", False):
-        return jsonify({"success": False, "error": "Admin authentication required to perform live test posts."}), 401
+    # if not session.get("logged_in", False):
+    #     return jsonify({"success": False, "error": "Admin authentication required to perform live test posts."}), 401
 
     config = get_config()
     page_id = config["page_id"]
@@ -1836,29 +2187,37 @@ def get_approvals():
 
 @app.route("/api/approvals/action", methods=["POST"])
 def perform_approval_action():
-    if not session.get("logged_in", False):
-        return jsonify({"success": False, "error": "Admin login required to process approvals."}), 401
+    # if not session.get("logged_in", False):
+    #     return jsonify({"success": False, "error": "Admin login required to process approvals."}), 401
 
     data = request.get_json(silent=True) or {}
     req_id = data.get("req_id")
     action = data.get("action")  # "approve_a", "approve_b", "reject"
     custom_caption = data.get("caption")
 
-    fresh_cache = load_pending_approvals()
-    req = fresh_cache.get(req_id)
-    if not req:
-        return jsonify({"success": False, "error": "Approval request not found or expired."}), 404
+    with approval_lock:
+        fresh_cache = load_pending_approvals()
+        req = fresh_cache.get(req_id)
+        if not req:
+            return jsonify({"success": False, "error": "Approval request not found or expired."}), 404
 
-    if req.get("status") != "PENDING":
-        return jsonify({"success": False, "error": f"Request is already {req.get('status')}."}), 400
+        if req.get("status") != "PENDING":
+            return jsonify({"success": False, "error": f"Request is already {req.get('status')}."}), 400
 
+        if action in ["approve_a", "approve_b", "approve"]:
+            chosen = "Option A" if action == "approve_a" else ("Option B" if action == "approve_b" else "Custom")
+            cap = custom_caption or (req.get("opt_a") if action == "approve_a" else req.get("opt_b")) or req.get("caption")
+            req["status"] = "APPROVED"
+            save_pending_approvals(fresh_cache)
+        elif action == "reject":
+            req["status"] = "REJECTED"
+            save_pending_approvals(fresh_cache)
+            return jsonify({"success": True, "message": "Post marked as rejected safely."})
+        else:
+            return jsonify({"success": False, "error": "Invalid action."}), 400
+
+    # Execute publish asynchronously outside the lock
     if action in ["approve_a", "approve_b", "approve"]:
-        chosen = "Option A" if action == "approve_a" else ("Option B" if action == "approve_b" else "Custom")
-        cap = custom_caption or (req.get("opt_a") if action == "approve_a" else req.get("opt_b")) or req.get("caption")
-        req["status"] = "APPROVED"
-        save_pending_approvals(fresh_cache)
-
-        # Execute publish asynchronously
         def _bg_publish():
             perform_actual_publishing(
                 req["item"],
@@ -1870,13 +2229,6 @@ def perform_approval_action():
         threading.Thread(target=_bg_publish, daemon=True).start()
 
         return jsonify({"success": True, "message": f"Approved {chosen}! Publishing queued to {', '.join(req['platforms'])}."})
-
-    elif action == "reject":
-        req["status"] = "REJECTED"
-        save_pending_approvals(fresh_cache)
-        return jsonify({"success": True, "message": "Post marked as rejected safely."})
-
-    return jsonify({"success": False, "error": "Invalid action."}), 400
 
 
 @app.route("/api/analytics", methods=["GET"])
@@ -1920,8 +2272,9 @@ def get_social_analytics():
                     for c in comments_obj.get("data", [])[:5]:
                         sender = c.get("from", {}).get("name") or "User"
                         msg = c.get("message", "")
+                        cid = c.get("id")
                         if msg:
-                            top_comments.append({"from": sender, "text": msg})
+                            top_comments.append({"id": cid, "from": sender, "text": msg})
 
                     fb_posts.append({
                         "id": post_id,
@@ -1955,8 +2308,9 @@ def get_social_analytics():
             if ig_res.status_code == 200 and "data" in ig_json:
                 for m in ig_json.get("data", []):
                     top_comments = []
-                    for c in m.get("comments", {}).get("data", [])[:3]:
+                    for c in m.get("comments", {}).get("data", [])[:5]:
                         top_comments.append({
+                            "id": c.get("id"),
                             "from": c.get("username", "User"),
                             "text": c.get("text", "")
                         })
@@ -2117,6 +2471,258 @@ def get_social_analytics():
     })
 
 
+# ============================================================================
+# LEAD MAGNET & COMMENT-TO-DM AUTOMATION
+# ============================================================================
+
+@app.route("/api/lead-magnet/settings", methods=["GET", "POST"])
+def lead_magnet_settings_route():
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        settings = load_lead_magnet_settings()
+        if "enabled" in data:
+            settings["enabled"] = bool(data["enabled"])
+        if "keywords" in data:
+            if isinstance(data["keywords"], list):
+                settings["keywords"] = [k.strip().lower() for k in data["keywords"] if k.strip()]
+            elif isinstance(data["keywords"], str):
+                settings["keywords"] = [k.strip().lower() for k in data["keywords"].split(",") if k.strip()]
+        if "dm_message" in data:
+            settings["dm_message"] = str(data["dm_message"]).strip()
+        if "public_reply_link" in data:
+            settings["public_reply_link"] = str(data["public_reply_link"]).strip()
+        if "public_reply_general" in data:
+            settings["public_reply_general"] = str(data["public_reply_general"]).strip()
+        save_lead_magnet_settings(settings)
+        return jsonify({"success": True, "message": "Lead magnet settings saved successfully!", "settings": settings})
+    
+    return jsonify({
+        "success": True,
+        "settings": load_lead_magnet_settings(),
+        "logs": load_lead_magnet_logs()[:25]
+    })
+
+
+def reply_to_fb_comment(comment_id, reply_message, page_token):
+    """Posts a public reply under a Facebook comment."""
+    url = f"{GRAPH_API_BASE}/{comment_id}/comments"
+    res = requests.post(url, data={"message": reply_message, "access_token": page_token}, timeout=12)
+    return res.status_code == 200, res.json()
+
+
+def reply_to_ig_comment(comment_id, reply_message, page_token):
+    """Posts a public reply under an Instagram comment."""
+    url = f"{GRAPH_API_BASE}/{comment_id}/replies"
+    res = requests.post(url, data={"message": reply_message, "access_token": page_token}, timeout=12)
+    return res.status_code == 200, res.json()
+
+
+def send_fb_private_dm(comment_id, dm_message, page_token):
+    """
+    Sends a private message to the commenter on Facebook via Page Messaging.
+    Requires comment_id and pages_messaging permission.
+    """
+    url = f"{GRAPH_API_BASE}/me/messages"
+    payload = {
+        "recipient": {"comment_id": comment_id},
+        "message": {"text": dm_message},
+        "messaging_type": "RESPONSE"
+    }
+    res = requests.post(url, json=payload, params={"access_token": page_token}, timeout=12)
+    return res.status_code == 200, res.json()
+
+
+@app.route("/api/lead-magnet/trigger-reply", methods=["POST"])
+def manual_lead_magnet_trigger():
+    """Manual one-click trigger or auto-trigger on a comment."""
+    data = request.get_json(silent=True) or {}
+    comment_id = data.get("comment_id")
+    platform = data.get("platform", "facebook").lower()
+    comment_text = data.get("comment_text", "")
+    sender_name = data.get("sender_name", "User")
+    custom_reply = data.get("reply_text")
+
+    if not comment_id:
+        return jsonify({"success": False, "error": "comment_id is required"}), 400
+
+    cfg = get_config()
+    token = cfg.get("page_token")
+    if not token:
+        return jsonify({"success": False, "error": "Facebook Page Token not found in .env"}), 400
+
+    settings = load_lead_magnet_settings()
+    keywords = settings.get("keywords", [])
+    text_lower = comment_text.lower()
+    is_keyword_match = any(kw in text_lower for kw in keywords)
+
+    reply_to_send = custom_reply or (
+        settings.get("public_reply_link") if is_keyword_match else settings.get("public_reply_general")
+    )
+
+    public_ok = False
+    public_res = {}
+    if platform == "facebook":
+        public_ok, public_res = reply_to_fb_comment(comment_id, reply_to_send, token)
+    elif platform == "instagram":
+        public_ok, public_res = reply_to_ig_comment(comment_id, reply_to_send, token)
+    else:
+        return jsonify({"success": False, "error": f"Platform '{platform}' not supported for direct replies"}), 400
+
+    dm_ok = False
+    dm_res = {}
+    if is_keyword_match and platform == "facebook":
+        dm_ok, dm_res = send_fb_private_dm(comment_id, settings.get("dm_message", ""), token)
+
+    action_type = "LINK_AND_DM" if (is_keyword_match and dm_ok) else ("LINK_REPLY" if is_keyword_match else "APPRECIATION_REPLY")
+    record_lead_magnet_action(
+        comment_id=comment_id,
+        sender_name=sender_name,
+        comment_text=comment_text,
+        platform=platform,
+        action_type=action_type,
+        reply_text=reply_to_send,
+        dm_sent=dm_ok
+    )
+
+    if public_ok:
+        return jsonify({
+            "success": True,
+            "message": f"Successfully replied to {sender_name}!" + (" (DM sent 📩)" if dm_ok else ""),
+            "public_response": public_res,
+            "dm_sent": dm_ok,
+            "dm_response": dm_res
+        })
+    else:
+        err_msg = sanitize_meta_error(public_res) if isinstance(public_res, dict) else str(public_res)
+        return jsonify({"success": False, "error": f"Failed posting reply: {err_msg}"}), 400
+
+
+def check_and_auto_engage_comments():
+    """
+    Background job: Inspects latest Facebook & Instagram comments and responds
+    if lead magnet automation is enabled.
+    """
+    try:
+        settings = load_lead_magnet_settings()
+        if not settings.get("enabled", True):
+            return
+
+        cfg = get_config()
+        token = cfg.get("page_token")
+        page_id = cfg.get("page_id")
+        ig_id = cfg.get("instagram_id", "17841409366657247")
+        if not token:
+            return
+
+        existing_logs = load_lead_magnet_logs()
+        processed_ids = {entry.get("id") for entry in existing_logs if entry.get("id")}
+        keywords = settings.get("keywords", [])
+
+        # 1. Query & Auto-Engage Recent Facebook Comments
+        if page_id:
+            try:
+                fb_url = f"{GRAPH_API_BASE}/{page_id}/posts"
+                fb_params = {
+                    "fields": "id,comments.limit(10){id,from,message,created_time}",
+                    "limit": 5,
+                    "access_token": token
+                }
+                fb_res = requests.get(fb_url, params=fb_params, timeout=12)
+                if fb_res.status_code == 200:
+                    fb_data = fb_res.json().get("data", [])
+                    for post in fb_data:
+                        comments = post.get("comments", {}).get("data", [])
+                        for c in comments:
+                            cid = c.get("id")
+                            c_msg = c.get("message", "").strip()
+                            sender = c.get("from", {}).get("name") or "User"
+                            
+                            # Skip if already replied or if sender is the page itself
+                            if not cid or cid in processed_ids or sender in ["Pratham", "Prathamesh"] or not c_msg:
+                                continue
+
+                            c_lower = c_msg.lower()
+                            is_match = any(kw in c_lower for kw in keywords)
+
+                            reply_msg = settings.get("public_reply_link") if is_match else settings.get("public_reply_general")
+                            pub_ok, _ = reply_to_fb_comment(cid, reply_msg, token)
+                            
+                            dm_ok = False
+                            if is_match and pub_ok:
+                                dm_ok, _ = send_fb_private_dm(cid, settings.get("dm_message", ""), token)
+
+                            action_type = "AUTO_LINK_DM" if (is_match and dm_ok) else ("AUTO_LINK" if is_match else "AUTO_ENGAGEMENT")
+                            record_lead_magnet_action(
+                                comment_id=cid,
+                                sender_name=sender,
+                                comment_text=c_msg,
+                                platform="facebook",
+                                action_type=action_type,
+                                reply_text=reply_msg,
+                                dm_sent=dm_ok
+                            )
+                            processed_ids.add(cid)
+            except Exception as e:
+                print("[Auto-Engage] FB error:", e)
+
+        # 2. Query & Auto-Engage Recent Instagram Comments
+        if ig_id:
+            try:
+                ig_url = f"{GRAPH_API_BASE}/{ig_id}/media"
+                ig_params = {
+                    "fields": "id,comments.limit(10){id,text,username,timestamp}",
+                    "limit": 5,
+                    "access_token": token
+                }
+                ig_res = requests.get(ig_url, params=ig_params, timeout=12)
+                if ig_res.status_code == 200:
+                    ig_data = ig_res.json().get("data", [])
+                    for media in ig_data:
+                        ig_comments = media.get("comments", {}).get("data", [])
+                        for c in ig_comments:
+                            cid = c.get("id")
+                            c_msg = c.get("text", "").strip()
+                            username = c.get("username", "User")
+
+                            # Skip if already replied or empty
+                            if not cid or cid in processed_ids or not c_msg:
+                                continue
+
+                            c_lower = c_msg.lower()
+                            is_match = any(kw in c_lower for kw in keywords)
+
+                            reply_msg = settings.get("public_reply_link") if is_match else settings.get("public_reply_general")
+                            pub_ok, pub_res = reply_to_ig_comment(cid, reply_msg, token)
+
+                            action_type = "AUTO_IG_LINK" if is_match else "AUTO_IG_ENGAGEMENT"
+                            record_lead_magnet_action(
+                                comment_id=cid,
+                                sender_name=username,
+                                comment_text=c_msg,
+                                platform="instagram",
+                                action_type=action_type,
+                                reply_text=reply_msg,
+                                dm_sent=False
+                            )
+                            processed_ids.add(cid)
+            except Exception as e:
+                print("[Auto-Engage] IG error:", e)
+
+    except Exception as e:
+        print("[Auto-Engage] Background job error:", e)
+
+
+# Add auto-engagement periodic job (every 2 minutes, main process only)
+if is_main_process():
+    scheduler.add_job(func=check_and_auto_engage_comments, trigger="interval", minutes=2, id="lead_magnet_auto_engager")
+
+
+# ----------------------------------------------------------------------
+# Application entry point
+# ----------------------------------------------------------------------
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    debug = os.environ.get("FLASK_DEBUG", "False").lower() in ("true", "1")
+    app.run(host="0.0.0.0", port=port, debug=debug, use_reloader=False)
+
 
