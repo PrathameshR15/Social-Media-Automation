@@ -1340,7 +1340,7 @@
             <div class="node-header-row">
               <div class="node-title-group">
                 <span class="node-icon">🧠</span>
-                <span class="node-title">Mistral AI</span>
+                <span class="node-title">OpenRouter / AI</span>
               </div>
               <span class="node-num-tag">03</span>
             </div>
@@ -1898,7 +1898,7 @@
 
         <!-- Rule Book Editor -->
         <div class="form-group-spatial">
-          <label>AI Prompt Rule Book (Mistral Guardrails)</label>
+          <label>AI Prompt Rule Book (AI Content Guardrails)</label>
           <textarea id="vaultRulebookInput" class="spatial-textarea" rows="6" placeholder="Loading rules..."></textarea>
           <div style="margin-top: 8px; display: flex; gap: 8px;">
             <button class="btn-spatial btn-glass-3d" style="font-size: 0.78rem;" onclick="saveRulebook()">💾 Save Active Rules</button>
@@ -2598,7 +2598,11 @@
           body: JSON.stringify({ item: currentTodayItem, platforms: platforms, direct_post: true })
         });
         const data = await res.json();
-        showToast(data.message || 'Published directly to live channels!');
+        if (data.success) {
+          showToast(data.message || 'Published directly to live channels!');
+        } else {
+          showToast(data.error || data.message || 'Publishing failed', false);
+        }
         loadLogs();
         loadCalendar();
       } catch (err) {
@@ -2618,7 +2622,11 @@
           body: JSON.stringify({ item: item, platforms: ['facebook', 'instagram'], direct_post: false })
         });
         const data = await res.json();
-        showToast(data.message);
+        if (data.success) {
+          showToast(data.message || 'Sent A/B options to Telegram for approval!');
+        } else {
+          showToast(data.error || data.message || 'Failed to dispatch', false);
+        }
         loadLogs();
         loadApprovals();
       } catch (err) {
@@ -2837,12 +2845,13 @@
     async function executeStagedNow() {
       if (!isLoggedIn) {
         showToast('Admin password required. Please login.', false);
-        window.location.href = '/login';
+        const overlay = document.getElementById('adminLockOverlay');
+        if (overlay) overlay.style.display = 'flex';
         return;
       }
-      if (!currentTodayItem) return showToast('No post staged to trigger.', false);
       try {
-        showToast(`Triggering flow for "${currentTodayItem.topic}"...`);
+        const topicDesc = currentTodayItem && currentTodayItem.topic ? `"${currentTodayItem.topic}"` : "today's scheduled post";
+        showToast(`Triggering flow for ${topicDesc}...`);
         const res = await fetch('/api/run-today', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2850,16 +2859,17 @@
         });
         if (res.status === 401) {
           showToast('Admin authentication required. Please login.', false);
-          window.location.href = '/login';
+          const overlay = document.getElementById('adminLockOverlay');
+          if (overlay) overlay.style.display = 'flex';
           return;
         }
         const data = await res.json();
         if (data.success) {
-          showToast('Workflow executed successfully!');
+          showToast(data.message || 'Workflow executed successfully! Sent for approval.');
           loadLogs();
           loadApprovals();
         } else {
-          showToast(data.error || 'Trigger failed', false);
+          showToast(data.error || data.message || 'Trigger failed', false);
         }
       } catch (e) {
         showToast('Trigger error: ' + e.message, false);
