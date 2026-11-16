@@ -2489,10 +2489,11 @@ def get_social_analytics():
                     top_comments = []
                     for c in comments_obj.get("data", [])[:5]:
                         sender = c.get("from", {}).get("name") or "User"
+                        sender_id = c.get("from", {}).get("id")
                         msg = c.get("message", "")
                         cid = c.get("id")
                         if msg:
-                            top_comments.append({"id": cid, "from": sender, "text": msg})
+                            top_comments.append({"id": cid, "from": sender, "sender_id": sender_id, "text": msg})
 
                     fb_posts.append({
                         "id": post_id,
@@ -2725,14 +2726,26 @@ def reply_to_fb_comment(comment_id, reply_message, page_token):
     """Posts a public reply under a Facebook comment."""
     url = f"{GRAPH_API_BASE}/{comment_id}/comments"
     res = requests.post(url, data={"message": reply_message, "access_token": page_token}, timeout=12)
-    return res.status_code == 200, res.json()
+    try:
+        data = res.json()
+    except Exception:
+        data = {"text": res.text}
+    if res.status_code != 200:
+        print(f"[Facebook Reply Error] HTTP {res.status_code}: {data}")
+    return res.status_code == 200, data
 
 
 def reply_to_ig_comment(comment_id, reply_message, page_token):
     """Posts a public reply under an Instagram comment."""
     url = f"{GRAPH_API_BASE}/{comment_id}/replies"
     res = requests.post(url, data={"message": reply_message, "access_token": page_token}, timeout=12)
-    return res.status_code == 200, res.json()
+    try:
+        data = res.json()
+    except Exception:
+        data = {"text": res.text}
+    if res.status_code != 200:
+        print(f"[Instagram Reply Error] HTTP {res.status_code}: {data}")
+    return res.status_code == 200, data
 
 
 def send_fb_private_dm(comment_id, dm_message, page_token):
@@ -2747,7 +2760,11 @@ def send_fb_private_dm(comment_id, dm_message, page_token):
         "messaging_type": "RESPONSE"
     }
     res = requests.post(url, json=payload, params={"access_token": page_token}, timeout=12)
-    return res.status_code == 200, res.json()
+    try:
+        data = res.json()
+    except Exception:
+        data = {"text": res.text}
+    return res.status_code == 200, data
 
 
 @app.route("/api/lead-magnet/trigger-reply", methods=["POST"])
@@ -2758,6 +2775,7 @@ def manual_lead_magnet_trigger():
     platform = data.get("platform", "facebook").lower()
     comment_text = data.get("comment_text", "")
     sender_name = data.get("sender_name", "User")
+    sender_id = str(data.get("sender_id", ""))
     custom_reply = data.get("reply_text")
 
     if not comment_id:
@@ -2765,6 +2783,7 @@ def manual_lead_magnet_trigger():
 
     cfg = get_config()
     token = cfg.get("page_token")
+    page_id = str(cfg.get("page_id", "")).strip()
     if not token:
         return jsonify({"success": False, "error": "Facebook Page Token not found in .env"}), 400
 
@@ -2788,8 +2807,12 @@ def manual_lead_magnet_trigger():
 
     dm_ok = False
     dm_res = {}
-    if is_keyword_match and platform == "facebook":
-        dm_ok, dm_res = send_fb_private_dm(comment_id, settings.get("dm_message", ""), token)
+    # Facebook allows private replies to regular users, but not to Page identities
+    if is_keyword_match and platform == "facebook" and sender_id != page_id:
+        try:
+            dm_ok, dm_res = send_fb_private_dm(comment_id, settings.get("dm_message", ""), token)
+        except Exception as dme:
+            print("[Manual-Reply] FB DM error:", dme)
 
     action_type = "LINK_AND_DM" if (is_keyword_match and dm_ok) else ("LINK_REPLY" if is_keyword_match else "APPRECIATION_REPLY")
     record_lead_magnet_action(
@@ -2815,34 +2838,58 @@ def manual_lead_magnet_trigger():
         return jsonify({"success": False, "error": f"Failed posting reply: {err_msg}"}), 400
 
 
+@app.route("/api/lead-magnet/scan-now", methods=["POST"])
+def scan_comments_now():
+    """Immediately triggers the comment auto-engager scan for Facebook & Instagram."""
+    try:
+        replied_count = check_and_auto_engage_comments()
+        msg = f"Scan complete! Auto-replied to {replied_count} new comment(s)." if replied_count > 0 else "Scan complete! All current comments are already engaged."
+        return jsonify({
+            "success": True,
+            "message": msg,
+            "replied_count": replied_count,
+            "logs": load_lead_magnet_logs()[:25]
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Scan failed: {str(e)}"}), 500
+
+
 def check_and_auto_engage_comments():
     """
     Background job: Inspects latest Facebook & Instagram comments and responds
     if lead magnet automation is enabled.
+    Returns the number of comments successfully replied to.
     """
+    replied_count = 0
     try:
         settings = load_lead_magnet_settings()
         if not settings.get("enabled", True):
-            return
+            return 0
 
         cfg = get_config()
         token = cfg.get("page_token")
-        page_id = cfg.get("page_id")
-        ig_id = cfg.get("instagram_id", "17841409366657247")
+        page_id = str(cfg.get("page_id", "")).strip()
+        ig_id = str(cfg.get("instagram_id", "17841409366657247")).strip()
         if not token:
-            return
+            return 0
 
         existing_logs = load_lead_magnet_logs()
-        processed_ids = {entry.get("id") for entry in existing_logs if entry.get("id")}
+        processed_ids = {str(entry.get("id")) for entry in existing_logs if entry.get("id")}
         keywords = settings.get("keywords", [])
+        known_bot_msgs = [
+            settings.get("public_reply_link", "").strip().lower(),
+            settings.get("public_reply_general", "").strip().lower(),
+            "testing automated reply! 🚀"
+        ]
 
         # 1. Query & Auto-Engage Recent Facebook Comments
         if page_id:
             try:
-                fb_url = f"{GRAPH_API_BASE}/{page_id}/posts"
+                # Query feed for latest posts with nested comments and existing replies
+                fb_url = f"{GRAPH_API_BASE}/{page_id}/feed"
                 fb_params = {
-                    "fields": "id,comments.limit(10){id,from,message,created_time}",
-                    "limit": 5,
+                    "fields": "id,comments.limit(20){id,from,message,created_time,parent,comments{id,from,message}}",
+                    "limit": 6,
                     "access_token": token
                 }
                 fb_res = requests.get(fb_url, params=fb_params, timeout=12)
@@ -2851,35 +2898,55 @@ def check_and_auto_engage_comments():
                     for post in fb_data:
                         comments = post.get("comments", {}).get("data", [])
                         for c in comments:
-                            cid = c.get("id")
+                            cid = str(c.get("id", ""))
                             c_msg = c.get("message", "").strip()
                             sender = c.get("from", {}).get("name") or "User"
+                            sender_id = str(c.get("from", {}).get("id", ""))
                             
-                            # Skip if already replied or if sender is the page itself
-                            if not cid or cid in processed_ids or sender in ["Pratham", "Prathamesh"] or not c_msg:
+                            # Check if empty, already in processed logs, or is a child reply
+                            if not cid or cid in processed_ids or not c_msg or c.get("parent") is not None:
+                                continue
+
+                            # Check if Page already replied to this comment
+                            child_replies = c.get("comments", {}).get("data", [])
+                            already_replied_by_page = any(str(r.get("from", {}).get("id")) == page_id for r in child_replies)
+                            is_bot_reply = sender_id == page_id and c_msg.lower() in known_bot_msgs
+                            if already_replied_by_page or is_bot_reply:
+                                processed_ids.add(cid)
                                 continue
 
                             c_lower = c_msg.lower()
                             is_match = any(kw in c_lower for kw in keywords)
 
                             reply_msg = settings.get("public_reply_link") if is_match else settings.get("public_reply_general")
-                            pub_ok, _ = reply_to_fb_comment(cid, reply_msg, token)
+                            pub_ok, pub_res = reply_to_fb_comment(cid, reply_msg, token)
                             
-                            dm_ok = False
-                            if is_match and pub_ok:
-                                dm_ok, _ = send_fb_private_dm(cid, settings.get("dm_message", ""), token)
+                            if pub_ok:
+                                replied_count += 1
+                                new_reply_id = str(pub_res.get("id", ""))
+                                if new_reply_id:
+                                    processed_ids.add(new_reply_id)
 
-                            action_type = "AUTO_LINK_DM" if (is_match and dm_ok) else ("AUTO_LINK" if is_match else "AUTO_ENGAGEMENT")
-                            record_lead_magnet_action(
-                                comment_id=cid,
-                                sender_name=sender,
-                                comment_text=c_msg,
-                                platform="facebook",
-                                action_type=action_type,
-                                reply_text=reply_msg,
-                                dm_sent=dm_ok
-                            )
-                            processed_ids.add(cid)
+                                dm_ok = False
+                                # Send private DM only to regular users (Facebook does not permit Pages to DM themselves)
+                                if is_match and sender_id != page_id:
+                                    try:
+                                        dm_ok, _ = send_fb_private_dm(cid, settings.get("dm_message", ""), token)
+                                    except Exception as dme:
+                                        print("[Auto-Engage] FB DM error:", dme)
+
+                                action_type = "AUTO_LINK_DM" if (is_match and dm_ok) else ("AUTO_LINK" if is_match else "AUTO_ENGAGEMENT")
+                                record_lead_magnet_action(
+                                    comment_id=cid,
+                                    sender_name=sender,
+                                    comment_text=c_msg,
+                                    platform="facebook",
+                                    action_type=action_type,
+                                    reply_text=reply_msg,
+                                    dm_sent=dm_ok
+                                )
+                                processed_ids.add(cid)
+                                print(f"[Auto-Engage] Successfully auto-replied to FB comment from '{sender}' (id: {cid})")
             except Exception as e:
                 print("[Auto-Engage] FB error:", e)
 
@@ -2888,7 +2955,7 @@ def check_and_auto_engage_comments():
             try:
                 ig_url = f"{GRAPH_API_BASE}/{ig_id}/media"
                 ig_params = {
-                    "fields": "id,comments.limit(10){id,text,username,timestamp}",
+                    "fields": "id,comments.limit(15){id,text,username,timestamp,replies{id,username,text}}",
                     "limit": 5,
                     "access_token": token
                 }
@@ -2898,12 +2965,18 @@ def check_and_auto_engage_comments():
                     for media in ig_data:
                         ig_comments = media.get("comments", {}).get("data", [])
                         for c in ig_comments:
-                            cid = c.get("id")
+                            cid = str(c.get("id", ""))
                             c_msg = c.get("text", "").strip()
                             username = c.get("username", "User")
 
-                            # Skip if already replied or empty
                             if not cid or cid in processed_ids or not c_msg:
+                                continue
+
+                            # Check if Instagram comment already has a reply matching our bot templates
+                            child_replies = c.get("replies", {}).get("data", [])
+                            already_replied_ig = any(r.get("text", "").strip().lower() in known_bot_msgs for r in child_replies)
+                            if already_replied_ig:
+                                processed_ids.add(cid)
                                 continue
 
                             c_lower = c_msg.lower()
@@ -2912,22 +2985,31 @@ def check_and_auto_engage_comments():
                             reply_msg = settings.get("public_reply_link") if is_match else settings.get("public_reply_general")
                             pub_ok, pub_res = reply_to_ig_comment(cid, reply_msg, token)
 
-                            action_type = "AUTO_IG_LINK" if is_match else "AUTO_IG_ENGAGEMENT"
-                            record_lead_magnet_action(
-                                comment_id=cid,
-                                sender_name=username,
-                                comment_text=c_msg,
-                                platform="instagram",
-                                action_type=action_type,
-                                reply_text=reply_msg,
-                                dm_sent=False
-                            )
-                            processed_ids.add(cid)
+                            if pub_ok:
+                                replied_count += 1
+                                new_reply_id = str(pub_res.get("id", ""))
+                                if new_reply_id:
+                                    processed_ids.add(new_reply_id)
+
+                                action_type = "AUTO_IG_LINK" if is_match else "AUTO_IG_ENGAGEMENT"
+                                record_lead_magnet_action(
+                                    comment_id=cid,
+                                    sender_name=username,
+                                    comment_text=c_msg,
+                                    platform="instagram",
+                                    action_type=action_type,
+                                    reply_text=reply_msg,
+                                    dm_sent=False
+                                )
+                                processed_ids.add(cid)
+                                print(f"[Auto-Engage] Successfully auto-replied to IG comment from '{username}' (id: {cid})")
             except Exception as e:
                 print("[Auto-Engage] IG error:", e)
 
     except Exception as e:
         print("[Auto-Engage] Background job error:", e)
+
+    return replied_count
 
 
 # Add auto-engagement periodic job (every 2 minutes, main process only)

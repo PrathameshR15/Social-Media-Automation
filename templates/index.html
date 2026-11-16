@@ -1828,7 +1828,8 @@
               <span id="quickAutoCommentText" style="font-size: 0.72rem; font-weight: 800; color: var(--success);">ON</span>
             </div>
             <button class="btn-spatial btn-glass-3d" style="padding: 5px 12px; font-size: 0.76rem;" onclick="toggleLeadMagnetSettingsModal()">⚙️ Settings</button>
-            <button class="btn-spatial btn-cyan-3d" style="padding: 5px 12px; font-size: 0.76rem;" onclick="loadLeadMagnetData()">🔄 Refresh Activity</button>
+            <button class="btn-spatial btn-glass-3d" style="padding: 5px 12px; font-size: 0.76rem;" onclick="loadLeadMagnetData()">🔄 Refresh Activity</button>
+            <button class="btn-spatial btn-cyan-3d" style="padding: 5px 12px; font-size: 0.76rem;" onclick="scanLeadMagnetNow()">⚡ Scan & Auto-Reply Now</button>
           </div>
         </div>
 
@@ -3023,7 +3024,7 @@
                 <b>${escapeHtml(c.from)}:</b> ${escapeHtml(c.text)}
               </div>
               ${c.id ? `
-                <button class="btn-spatial btn-glass-3d" style="padding: 2px 8px; font-size: 0.7rem; border-radius: var(--radius-pill);" onclick="triggerLeadMagnetReply('${c.id}', '${post.platform}', '${escapeHtml(c.from).replace(/'/g, "\\'")}', '${escapeHtml(c.text).replace(/'/g, "\\'")}')">
+                <button class="btn-spatial btn-glass-3d" style="padding: 2px 8px; font-size: 0.7rem; border-radius: var(--radius-pill);" onclick="triggerLeadMagnetReply('${c.id}', '${post.platform}', '${escapeHtml(c.from).replace(/'/g, "\\'")}', '${escapeHtml(c.text).replace(/'/g, "\\'")}', '${c.sender_id || ''}')">
                   ⚡ Auto-Reply
                 </button>
               ` : ''}
@@ -3249,7 +3250,24 @@
       }
     }
 
-    async function triggerLeadMagnetReply(commentId, platform, sender, commentText) {
+    async function scanLeadMagnetNow() {
+      try {
+        showToast('Scanning Facebook & Instagram for new comments...');
+        const res = await fetch('/api/lead-magnet/scan-now', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          showToast(data.message, true);
+          loadLeadMagnetData();
+          loadSocialAnalytics();
+        } else {
+          showToast(data.error || 'Scan failed', false);
+        }
+      } catch (err) {
+        showToast('Scan error: ' + err.message, false);
+      }
+    }
+
+    async function triggerLeadMagnetReply(commentId, platform, sender, commentText, senderId) {
       if (!confirm(`Trigger instant smart reply for ${sender}'s comment:\n"${commentText}"?`)) return;
       try {
         showToast(`Sending reply to ${sender}...`);
@@ -3260,6 +3278,7 @@
             comment_id: commentId,
             platform: platform,
             sender_name: sender,
+            sender_id: senderId || '',
             comment_text: commentText
           })
         });
@@ -3267,6 +3286,7 @@
         if (data.success) {
           showToast(data.message || 'Replied successfully!');
           loadLeadMagnetData();
+          loadSocialAnalytics();
         } else {
           showToast(data.error || 'Failed to send reply', false);
         }
