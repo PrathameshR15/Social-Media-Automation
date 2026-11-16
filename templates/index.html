@@ -1037,18 +1037,343 @@
       to { transform: rotate(360deg); }
     }
 
-    /* Responsive */
+    /* ==========================================================================
+       RESPONSIVE & MOBILE-FRIENDLY SYSTEM (DESKTOP, TABLET & SMARTPHONE)
+       ========================================================================== */
     @media (max-width: 1080px) {
-      .overview-hero-grid { grid-template-columns: 1fr 1fr; }
+      .overview-hero-grid { grid-template-columns: repeat(2, 1fr); }
       .overview-content-grid { grid-template-columns: 1fr; }
       .studio-control-split { grid-template-columns: 1fr; }
       .editor-layout-grid { grid-template-columns: 1fr; }
       .analytics-grid-spatial { grid-template-columns: 1fr; }
     }
+
     @media (max-width: 768px) {
-      .overview-hero-grid { grid-template-columns: 1fr; }
-      .floating-nav { flex-direction: column; gap: 12px; }
-      .spatial-tab-bar { overflow-x: auto; width: 100%; }
+      /* Screen & Canvas */
+      body {
+        padding: 10px 10px 60px;
+        overflow-x: hidden;
+      }
+      .spatial-viewport {
+        max-width: 100%;
+        width: 100%;
+        overflow-x: hidden;
+      }
+
+      /* Ambient Orbs */
+      .spatial-orb {
+        opacity: 0.15;
+        filter: blur(80px);
+      }
+      .orb-1 { width: 320px; height: 320px; }
+      .orb-2 { width: 350px; height: 350px; }
+      .orb-3 { display: none; }
+
+      /* Sticky Mobile Navigation Header */
+      .floating-nav {
+        position: sticky;
+        top: 6px;
+        padding: 10px 12px;
+        margin-bottom: 16px;
+        border-radius: var(--radius-lg);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .brand-cluster {
+        order: 1;
+        flex: 1;
+        min-width: 0;
+      }
+      .brand-cube {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+      }
+      .brand-cube svg {
+        width: 18px;
+        height: 18px;
+      }
+      .brand-text h1 {
+        font-size: 1.05rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .brand-text p {
+        font-size: 0.65rem;
+      }
+      .nav-actions {
+        order: 2;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .connection-cluster {
+        padding: 4px 8px;
+        gap: 6px;
+        font-size: 0.68rem;
+      }
+      #authBtn {
+        padding: 6px 12px;
+        font-size: 0.74rem;
+        min-height: 34px;
+      }
+
+      /* Full-width Touch-Scrollable Tabs */
+      .spatial-tab-bar {
+        order: 3;
+        width: 100%;
+        display: flex;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding: 4px;
+        gap: 4px;
+        border-radius: var(--radius-pill);
+        background: rgba(14, 22, 17, 0.95);
+      }
+      .spatial-tab-bar::-webkit-scrollbar {
+        display: none;
+      }
+      .tab-item {
+        flex-shrink: 0;
+        white-space: nowrap;
+        padding: 6px 12px;
+        font-size: 0.76rem;
+      }
+
+      /* 4 Metric Hero Cards */
+      .overview-hero-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      .metric-card-3d {
+        padding: 14px 12px;
+        border-radius: 14px;
+      }
+      .metric-icon-wrap {
+        width: 30px;
+        height: 30px;
+        font-size: 1rem;
+        margin-bottom: 8px;
+        border-radius: 8px;
+      }
+      .metric-number {
+        font-size: 1.4rem;
+        margin-bottom: 4px;
+      }
+      .metric-label {
+        font-size: 0.68rem;
+        letter-spacing: 0.02em;
+      }
+      .metric-trend {
+        font-size: 0.64rem;
+        margin-top: 4px;
+      }
+
+      /* General Spatial Panels */
+      .spatial-panel {
+        padding: 16px 14px;
+        border-radius: 16px;
+        margin-bottom: 16px;
+      }
+      .raised-elevation {
+        padding: 16px 14px;
+        border-radius: 16px;
+      }
+
+      /* 7-Dimensional Studio Workflow Board */
+      .spatial-workflow-board {
+        padding: 16px 12px;
+        border-radius: 16px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .workflow-nodes-track {
+        min-width: 860px;
+        gap: 8px;
+        padding: 6px 2px;
+      }
+      .node-card-3d {
+        min-width: 195px;
+        padding: 12px 10px;
+        border-radius: 12px;
+      }
+      .node-desc {
+        font-size: 0.72rem;
+      }
+      .node-connector-arm {
+        width: 16px;
+      }
+
+      /* Content Calendar */
+      .calendar-timeline-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+      }
+      .calendar-timeline-bar > div:last-child {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        width: 100%;
+      }
+      .calendar-timeline-bar button, 
+      .calendar-timeline-bar .btn-spatial {
+        flex: 1 1 45%;
+        text-align: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        padding: 8px 10px;
+      }
+      .calendar-table-spatial {
+        min-width: 600px;
+      }
+      .calendar-table-spatial th {
+        padding: 8px 10px;
+        font-size: 0.68rem;
+      }
+      .calendar-table-spatial tr td {
+        padding: 10px 10px;
+        font-size: 0.78rem;
+      }
+
+      /* Approvals Grid */
+      .approvals-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      .approval-card-3d {
+        padding: 14px;
+        border-radius: 14px;
+      }
+      .approval-card-3d .approval-actions {
+        flex-wrap: wrap;
+        width: 100%;
+        gap: 8px;
+      }
+      .approval-card-3d .approval-actions button {
+        flex: 1 1 45%;
+        justify-content: center;
+      }
+
+      /* Media Gallery */
+      .media-grid-spatial {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+      .media-item-card img {
+        height: 130px;
+      }
+
+      /* AI Content Studio & Live Mock Previews */
+      .editor-layout-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      .social-mock-frame {
+        padding: 14px 12px;
+        border-radius: 14px;
+      }
+      .social-mock-frame img {
+        max-width: 100%;
+        height: auto;
+      }
+      .platform-preview-tabs {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .platform-preview-tabs::-webkit-scrollbar {
+        display: none;
+      }
+      .preview-tab-btn {
+        flex-shrink: 0;
+        white-space: nowrap;
+        padding: 6px 12px;
+      }
+
+      /* Analytics & Lead Magnet */
+      .analytics-grid-spatial {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      .lead-magnet-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+      }
+
+      /* Touch-Friendly Form Controls (Prevents iOS Auto-Zoom) */
+      input[type="text"],
+      input[type="password"],
+      input[type="url"],
+      input[type="time"],
+      textarea,
+      select {
+        font-size: 16px !important;
+        box-sizing: border-box;
+      }
+
+      .btn-spatial {
+        min-height: 38px;
+        padding: 8px 14px;
+      }
+
+      /* Toast Notification Stack */
+      .spatial-toast-stack {
+        bottom: 14px;
+        right: 12px;
+        left: 12px;
+        align-items: center;
+      }
+      .spatial-toast {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+        padding: 10px 14px;
+        font-size: 0.8rem;
+        justify-content: center;
+      }
+
+      /* Admin Security Overlay */
+      #adminLockOverlay {
+        padding: 14px !important;
+      }
+      .admin-lock-card {
+        padding: 28px 18px !important;
+        border-radius: 20px !important;
+        max-width: 95vw !important;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .overview-hero-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+      .metric-card-3d {
+        padding: 12px 10px;
+      }
+      .metric-number {
+        font-size: 1.25rem;
+      }
+      .media-grid-spatial {
+        grid-template-columns: 1fr;
+      }
+      .connection-cluster {
+        display: none !important;
+      }
+      .floating-nav {
+        padding: 8px 10px;
+      }
+      .calendar-table-spatial {
+        min-width: 520px;
+      }
     }
   </style>
 </head>
@@ -1058,7 +1383,7 @@
        FULL-SCREEN ADMIN SECURITY LOCK OVERLAY
        ======================================================================== -->
   <div id="adminLockOverlay" style="position: fixed; inset: 0; width: 100vw; height: 100vh; background: rgba(23, 35, 28, 0.94); backdrop-filter: blur(28px) saturate(180%); z-index: 999999; display: flex; align-items: center; justify-content: center; padding: 24px;">
-    <div style="background: #FFFCF5; border: 1px solid #C6AA75; border-radius: 24px; padding: 42px 36px; max-width: 440px; width: 100%; box-shadow: 0 24px 60px rgba(0,0,0,0.45); text-align: center;">
+    <div class="admin-lock-card" style="background: #FFFCF5; border: 1px solid #C6AA75; border-radius: 24px; padding: 42px 36px; max-width: 440px; width: 100%; box-shadow: 0 24px 60px rgba(0,0,0,0.45); text-align: center;">
       <div style="width: 56px; height: 56px; border-radius: 16px; background: #17231C; border: 1px solid #C6AA75; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; font-size: 1.8rem; box-shadow: 0 0 20px rgba(198, 170, 117, 0.35);">
         🔐
       </div>
