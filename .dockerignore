@@ -1,0 +1,32 @@
+# Python & Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Git & Agent Metadata
+.git/
+.gitignore
+.agent/
+.agents/
+.gemini/
+.gsd/
+
+# Secrets (injected at runtime via docker-compose env_file)
+.env
+.env.*
+.flask_secret
+*.pem
+*.key
+
+# Local runtime logs & temp data
+*.log
+*.sqlite
+*.db
+pending_approvals.json
+publish_logs.json
+lead_magnet_logs.json

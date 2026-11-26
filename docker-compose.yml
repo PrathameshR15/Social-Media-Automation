@@ -1,0 +1,16 @@
+services:
+  social-media-automate:
+    build: .
+    container_name: social-media-automate
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    env_file:
+      - .env
+    environment:
+      - PORT=5000
+      - TZ=Asia/Kolkata
+    volumes:
+      - ./automation_state.json:/app/automation_state.json
+      - ./lead_magnet_settings.json:/app/lead_magnet_settings.json
+      - ./rulebook.json:/app/rulebook.json

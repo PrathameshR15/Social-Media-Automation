@@ -1860,6 +1860,11 @@
             <textarea id="editorPromptInput" class="spatial-textarea" rows="3" placeholder="Additional angles, tone, or specific focus keywords..."></textarea>
           </div>
 
+          <div class="form-group-spatial">
+            <label>Image / Media Link (Optional — Vision AI)</label>
+            <input type="url" id="editorImageUrlInput" class="spatial-input" placeholder="https://drive.google.com/... or direct image URL" oninput="syncEditorImagePreview(this.value)">
+          </div>
+
           <div style="display: flex; gap: 10px; margin-bottom: 20px;">
             <button class="btn-spatial btn-cyan-3d" id="btnEditorGenerate" onclick="generateEditorContent()">
               <span id="spinEditorGen" class="spinner-spatial" style="display: none;"></span>
@@ -3005,22 +3010,35 @@
     }
 
     // AI Content Editor
+    function syncEditorImagePreview(url) {
+      const img = document.getElementById('mockImagePreview');
+      const placeholder = document.getElementById('mockImagePlaceholder');
+      const safe = sanitizeUrl(url);
+      if (safe && img) {
+        img.src = safe;
+        img.style.display = 'block';
+        if (placeholder) placeholder.style.display = 'none';
+      } else if (img) {
+        img.style.display = 'none';
+        if (placeholder) placeholder.style.display = 'block';
+      }
+    }
+
     function populateEditorFromToday() {
       if (!currentTodayItem) return showToast('No today item scheduled.', false);
       document.getElementById('editorTopicInput').value = currentTodayItem.topic || '';
       document.getElementById('editorPromptInput').value = currentTodayItem.image_prompt || '';
-      if (currentTodayItem.media_link) {
-        const img = document.getElementById('mockImagePreview');
-        img.src = currentTodayItem.media_link;
-        img.style.display = 'block';
-        document.getElementById('mockImagePlaceholder').style.display = 'none';
-      }
+      const imgInput = document.getElementById('editorImageUrlInput');
+      if (imgInput) imgInput.value = currentTodayItem.media_link || '';
+      syncEditorImagePreview(currentTodayItem.media_link || '');
       showToast('Populated editor from today queue!');
     }
 
     async function generateEditorContent() {
       const topic = document.getElementById('editorTopicInput').value.trim();
       const prompt = document.getElementById('editorPromptInput').value.trim();
+      const imgInput = document.getElementById('editorImageUrlInput');
+      const imageUrl = imgInput ? imgInput.value.trim() : '';
       if (!topic) return showToast('Please enter a topic headline.', false);
 
       const btn = document.getElementById('btnEditorGenerate');
@@ -3032,7 +3050,7 @@
         const res = await fetch('/api/generate-preview', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ topic: topic, image_prompt: prompt })
+          body: JSON.stringify({ topic: topic, image_prompt: prompt, image_url: imageUrl })
         });
         const data = await res.json();
         if (res.ok && data.success) {
