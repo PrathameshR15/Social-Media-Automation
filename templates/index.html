@@ -2248,11 +2248,52 @@
        SPATIAL 3D JAVASCRIPT LOGIC & BACKEND CONNECTION PRESERVATION
        ======================================================================== -->
   <script>
+    // Security Utility: Strict HTML and attribute escaping
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Security Utility: URL protocol validator to prevent javascript: / data: pseudo-protocol XSS
+    function sanitizeUrl(url) {
+      if (!url || typeof url !== 'string') return '';
+      const clean = url.trim();
+      if (/^https?:\/\//i.test(clean)) {
+        return clean;
+      }
+      return '';
+    }
+
     let isLoggedIn = false;
     let todayDateStr = '';
     let currentTodayItem = null;
     let calendarItems = [];
     let currentPreviewPlatform = 'linkedin';
+
+    function triggerSpecificItemTelegramById(itemId) {
+      const item = calendarItems.find(i => String(i.id) === String(itemId));
+      if (item) {
+        triggerSpecificItemTelegram(item);
+      }
+    }
+
+    function stageItemInStudioById(itemId) {
+      const item = calendarItems.find(i => String(i.id) === String(itemId));
+      if (item) {
+        stageItemInStudio(item);
+      }
+    }
+
+    function handleLmReplyClick(btn) {
+      if (!btn) return;
+      const d = btn.dataset;
+      triggerLeadMagnetReply(d.commentId, d.platform, d.from, d.text, d.senderId);
+    }
 
     const DEFAULT_PROMPT_RULES = `Strict Copywriting Directives:
 1. Start with an irresistible 1-line hook with relevant emojis.
@@ -2702,10 +2743,10 @@
               </button>
             </td>
             <td>
-              ${item.media_link ? `<a href="${item.media_link}" target="_blank" onclick="event.stopPropagation();" style="color: var(--gold-accent); font-weight: 700; text-decoration: none;">View Media 🔗</a>` : '<span style="color: var(--text-dim)">None</span>'}
+              ${sanitizeUrl(item.media_link) ? `<a href="${sanitizeUrl(item.media_link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" style="color: var(--gold-accent); font-weight: 700; text-decoration: none;">View Media 🔗</a>` : '<span style="color: var(--text-dim)">None</span>'}
             </td>
             <td>
-              <button class="btn-spatial btn-glass-3d" style="padding: 4px 10px; font-size: 0.74rem;" onclick='event.stopPropagation(); triggerSpecificItemTelegram(${JSON.stringify(item)})'>
+              <button class="btn-spatial btn-glass-3d" style="padding: 4px 10px; font-size: 0.74rem;" onclick="event.stopPropagation(); triggerSpecificItemTelegramById('${escapeHtml(item.id || '')}')">
                 📲 Send TG
               </button>
             </td>
@@ -2725,24 +2766,27 @@
         return;
       }
 
-      container.innerHTML = mediaItems.map(item => `
+      container.innerHTML = mediaItems.map(item => {
+        const safeLink = sanitizeUrl(item.media_link);
+        return `
         <div class="media-tile-3d">
           <div class="media-preview-box">
-            <img src="${item.media_link}" alt="${escapeHtml(item.topic)}" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-            <div style="display: none; padding: 20px; font-size: 0.78rem; color: var(--text-muted); text-align: center;">
+            ${safeLink ? `<img src="${safeLink}" alt="${escapeHtml(item.topic)}" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">` : ''}
+            <div style="${safeLink ? 'display: none;' : 'display: block;'} padding: 20px; font-size: 0.78rem; color: var(--text-muted); text-align: center;">
               Google Drive Media Link<br>
-              <a href="${item.media_link}" target="_blank" style="color: var(--gold-accent);">Open Asset ↗</a>
+              ${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer" style="color: var(--gold-accent);">Open Asset ↗</a>` : '<span style="color: var(--text-dim)">Invalid Media Link</span>'}
             </div>
           </div>
           <div class="media-info-body">
             <div style="font-weight: 800; font-size: 0.84rem; color: var(--text-primary); margin-bottom: 4px;">${escapeHtml(item.topic)}</div>
-            <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 10px;">Date: ${item.scheduled_date}</div>
-            <button class="btn-spatial btn-glass-3d" style="width: 100%; justify-content: center; padding: 6px;" onclick='stageItemInStudio(${JSON.stringify(item)})'>
+            <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 10px;">Date: ${escapeHtml(item.scheduled_date || '')}</div>
+            <button class="btn-spatial btn-glass-3d" style="width: 100%; justify-content: center; padding: 6px;" onclick="stageItemInStudioById('${escapeHtml(item.id || '')}')">
               Stage in Studio ⚡
             </button>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
 
     function stageItemInStudio(item) {
@@ -3267,16 +3311,6 @@
       }
     }
 
-    function escapeHtml(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    }
-
     // Social Analytics (Likes & Comments)
     let cachedAnalyticsPosts = [];
     let currentAnalyticsFilter = 'all';
@@ -3349,7 +3383,7 @@
                 <b>${escapeHtml(c.from)}:</b> ${escapeHtml(c.text)}
               </div>
               ${c.id ? `
-                <button class="btn-spatial btn-glass-3d" style="padding: 2px 8px; font-size: 0.7rem; border-radius: var(--radius-pill);" onclick="triggerLeadMagnetReply('${c.id}', '${post.platform}', '${escapeHtml(c.from).replace(/'/g, "\\'")}', '${escapeHtml(c.text).replace(/'/g, "\\'")}', '${c.sender_id || ''}')">
+                <button class="btn-spatial btn-glass-3d" style="padding: 2px 8px; font-size: 0.7rem; border-radius: var(--radius-pill);" data-comment-id="${escapeHtml(c.id)}" data-platform="${escapeHtml(post.platform)}" data-from="${escapeHtml(c.from)}" data-text="${escapeHtml(c.text)}" data-sender-id="${escapeHtml(c.sender_id || '')}" onclick="handleLmReplyClick(this)">
                   ⚡ Auto-Reply
                 </button>
               ` : ''}

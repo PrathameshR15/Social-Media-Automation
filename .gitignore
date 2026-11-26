@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.flask_secret
 *.pem
 *.key
 *.cert
