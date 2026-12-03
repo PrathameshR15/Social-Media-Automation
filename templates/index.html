@@ -1038,6 +1038,127 @@
     }
 
     /* ==========================================================================
+       3D SPATIAL DEPTH, MICRO-ANIMATIONS & CLEAN COLLAPSIBLE GROUPS
+       ========================================================================== */
+    @keyframes cubeFloat3D {
+      0%, 100% { transform: rotateX(12deg) rotateY(-12deg) translateY(0px); }
+      50% { transform: rotateX(-8deg) rotateY(14deg) translateY(-3px); }
+    }
+    .brand-cube {
+      animation: cubeFloat3D 6s ease-in-out infinite;
+      transform-style: preserve-3d;
+    }
+
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(63, 112, 77, 0.65); }
+      70% { box-shadow: 0 0 0 7px rgba(63, 112, 77, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(63, 112, 77, 0); }
+    }
+    .status-dot.active {
+      animation: pulseRing 2.2s infinite;
+    }
+
+    /* 3D Glass Shimmer Sweep on Metric Cards & Primary Buttons */
+    .metric-card-3d {
+      will-change: transform;
+      transform-style: preserve-3d;
+    }
+    .metric-card-3d::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+      transform: skewX(-20deg);
+      transition: left 0.65s ease;
+      pointer-events: none;
+    }
+    .metric-card-3d:hover::before {
+      left: 140%;
+    }
+    .metric-card-3d .metric-icon-wrap {
+      transform: translateZ(18px);
+      transition: transform 0.3s ease;
+    }
+    .metric-card-3d:hover .metric-icon-wrap {
+      transform: translateZ(26px) scale(1.08) rotateZ(-4deg);
+    }
+    .metric-card-3d .metric-number {
+      transform: translateZ(14px);
+    }
+
+    /* Flowing Energy Pulse on Pipeline Connectors */
+    @keyframes wireFlow {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+    .connector-wire {
+      background: linear-gradient(90deg, var(--border-panel), var(--gold-accent), var(--border-panel));
+      background-size: 200% 100%;
+      animation: wireFlow 3s linear infinite;
+    }
+
+    /* Clean Collapsible Section for Advanced / Secondary Views */
+    details.spatial-collapse {
+      margin-bottom: 20px;
+      border: 1px solid var(--border-panel);
+      border-radius: var(--radius-lg);
+      background: var(--surface-panel);
+      box-shadow: 0 4px 16px rgba(38, 61, 50, 0.04);
+      overflow: hidden;
+      transition: border-color 0.25s ease;
+    }
+    details.spatial-collapse[open] {
+      border-color: var(--gold-accent);
+    }
+    details.spatial-collapse > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 13px 18px;
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+      background: var(--surface-raised);
+      transition: background 0.2s ease;
+    }
+    details.spatial-collapse > summary:hover {
+      background: #F2EADF;
+    }
+    details.spatial-collapse > summary::-webkit-details-marker {
+      display: none;
+    }
+    details.spatial-collapse > summary::after {
+      content: '▾ Show';
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--gold-accent);
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: rgba(198, 170, 117, 0.14);
+      border: 1px solid rgba(198, 170, 117, 0.3);
+    }
+    details.spatial-collapse[open] > summary::after {
+      content: '▴ Hide';
+    }
+    .spatial-collapse-body {
+      padding: 16px;
+      border-top: 1px solid var(--border-panel);
+      animation: enterSpatial 0.3s ease forwards;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .brand-cube, .status-dot.active, .connector-wire, .spatial-orb {
+        animation: none !important;
+      }
+    }
+
+    /* ==========================================================================
        RESPONSIVE & MOBILE-FRIENDLY SYSTEM (DESKTOP, TABLET & SMARTPHONE)
        ========================================================================== */
     @media (max-width: 1080px) {
@@ -1437,10 +1558,10 @@
           <span>🌐 Overview</span>
         </button>
         <button class="tab-item" onclick="switchSpatialTab('studio', this)">
-          <span>⚡ Automation Studio</span>
+          <span>⚡ Studio</span>
         </button>
         <button class="tab-item" onclick="switchSpatialTab('editor', this)">
-          <span>✍️ AI Content</span>
+          <span>✍️ AI Studio</span>
         </button>
         <button class="tab-item" onclick="switchSpatialTab('calendar', this)">
           <span>📅 Calendar</span>
@@ -1456,7 +1577,7 @@
           <span>📊 Analytics</span>
         </button>
         <button class="tab-item" onclick="switchSpatialTab('vault', this)">
-          <span>🔐 Vault</span>
+          <span>⚙️ Settings</span>
         </button>
       </nav>
 
@@ -1619,8 +1740,11 @@
         </div>
       </div>
 
-      <!-- 7 Dimensional Spatial Nodes Board -->
-      <div class="spatial-workflow-board">
+      <!-- 7 Dimensional Spatial Nodes Board (Collapsible to keep Studio clean) -->
+      <details class="spatial-collapse">
+        <summary>⚡ 7-Step Live Pipeline Telemetry (Google Sheets → AI → Telegram → Publish)</summary>
+        <div class="spatial-collapse-body" style="padding: 12px;">
+          <div class="spatial-workflow-board" style="margin-bottom: 0;">
         <div class="workflow-nodes-track" id="studioNodesTrack">
           <!-- Node 1: Google Sheets -->
           <div class="node-card-3d node-done" id="node1">
@@ -1754,6 +1878,8 @@
           </div>
         </div>
       </div>
+        </div>
+      </details>
 
       <!-- Studio Controls & Execution Feed -->
       <div class="studio-control-split">
@@ -2100,8 +2226,11 @@
         </div>
       </div>
 
-      <!-- Channel Ratio & Performance -->
-      <div class="analytics-grid-spatial" style="margin-bottom: 24px;">
+      <!-- Channel Ratio & Performance (Collapsible for cleaner Analytics) -->
+      <details class="spatial-collapse">
+        <summary>📊 Channel Distribution & API Status</summary>
+        <div class="spatial-collapse-body">
+          <div class="analytics-grid-spatial" style="margin-bottom: 0;">
         <div class="chart-panel-3d">
           <h4 style="font-size: 0.95rem; font-weight: 800; margin-bottom: 18px;">📊 Channel Distribution Ratio</h4>
           <div class="bar-chart-row">
@@ -2134,6 +2263,8 @@
           </div>
         </div>
       </div>
+        </div>
+      </details>
 
       <!-- Lead Magnet & Comment-to-DM Auto-Engagement Panel -->
       <div class="spatial-panel" style="margin-bottom: 24px; border: 1px solid rgba(72, 185, 149, 0.3); background: linear-gradient(145deg, rgba(72, 185, 149, 0.05) 0%, rgba(20, 27, 24, 0.6) 100%);">
@@ -3811,6 +3942,25 @@
         switchSpatialTab(lastTab);
       }
     } catch (e) {}
+
+    // Subtle 3D Perspective Tilt Micro-Interaction (Desktop)
+    (function initSpatial3DTilt() {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || window.innerWidth < 768) return;
+      document.addEventListener('mousemove', (e) => {
+        const card = e.target.closest('.metric-card-3d, .media-tile-3d');
+        if (!card) return;
+        const rect = card.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width - 0.5;
+        const y = (e.clientY - rect.top) / rect.height - 0.5;
+        card.style.transform = `perspective(900px) rotateX(${(-y * 7).toFixed(2)}deg) rotateY(${(x * 7).toFixed(2)}deg) translateY(-4px) translateZ(8px)`;
+      });
+      document.addEventListener('mouseout', (e) => {
+        const card = e.target.closest('.metric-card-3d, .media-tile-3d');
+        if (card && (!e.relatedTarget || !card.contains(e.relatedTarget))) {
+          card.style.transform = '';
+        }
+      });
+    })();
   </script>
 </body>
 </html>

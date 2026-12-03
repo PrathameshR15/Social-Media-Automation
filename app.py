@@ -627,6 +627,111 @@ def fetch_image_as_data_uri(image_url, max_bytes=5 * 1024 * 1024):
         return None
 
 
+def load_image_bytes(image_url, timeout=25):
+    """
+    Loads image bytes either from a locally generated /static/generated/ asset
+    or from a validated external URL (with SSRF protection).
+    """
+    if not image_url or not isinstance(image_url, str):
+        return None
+    clean = image_url.strip()
+    if clean.startswith("/static/generated/"):
+        fname = os.path.basename(clean)
+        local_path = os.path.join(app.root_path, "static", "generated", fname)
+        if os.path.isfile(local_path):
+            with open(local_path, "rb") as f:
+                return f.read()
+        return None
+    if not is_safe_external_url(clean):
+        print(f"Warning: Prohibited or unsafe image URL rejected: {clean}")
+        return None
+    try:
+        res = requests.get(clean, timeout=timeout)
+        if res.status_code == 200 and res.content:
+            return res.content
+    except Exception as e:
+        print(f"Warning: Image download failed ({e})")
+    return None
+
+
+def generate_ai_image_for_post(topic, caption="", extra_prompt=""):
+    """
+    Generates a social-media-ready PNG image using OpenAI Images API
+    based on the post topic and generated caption (used ONLY when sheet media_link is missing).
+    Returns (image_url_or_path, error_message).
+    """
+    config = get_config()
+    openai_key = config.get("openai_key", "").strip()
+    if not openai_key:
+        return None, "OPENAI_API_KEY not configured for image generation."
+
+    sanitized_topic = re.sub(r'[\r\n]+', ' ', str(topic or "").strip())[:200]
+    sanitized_caption = re.sub(r'[\r\n]+', ' ', str(caption or "").strip())[:320]
+    sanitized_extra = re.sub(r'[\r\n]+', ' ', str(extra_prompt or "").strip())[:180]
+
+    image_prompt = (
+        f"Create a clean, modern, high-resolution editorial social media visual for: '{sanitized_topic}'. "
+        f"Core message & mood: '{sanitized_caption}'. "
+        + (f"Visual style notes: {sanitized_extra}. " if sanitized_extra else "")
+        + "Minimalist luxury aesthetic, balanced composition, no cluttered or distorted text."
+    )
+
+    headers = {
+        "Authorization": f"Bearer {openai_key}",
+        "Content-Type": "application/json"
+    }
+    img_model = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2.6-flare").strip() or "gpt-image-2.6-flare"
+    payload = {
+        "model": img_model,
+        "prompt": image_prompt,
+        "size": "1024x1024",
+        "n": 1
+    }
+
+    try:
+        res = requests.post("https://api.openai.com/v1/images/generations", headers=headers, json=payload, timeout=60)
+        for fallback_model in ("gpt-image-2.5-flare", "gpt-image-2"):
+            if res.status_code in (400, 404) and payload["model"] != fallback_model:
+                payload["model"] = fallback_model
+                res = requests.post("https://api.openai.com/v1/images/generations", headers=headers, json=payload, timeout=60)
+            else:
+                break
+
+        data = res.json()
+        if res.status_code != 200 or not data.get("data"):
+            err_msg = data.get("error", {}).get("message") if isinstance(data.get("error"), dict) else res.text
+            print(f"[AI Image] OpenAI image generation failed ({res.status_code}): {err_msg}")
+            return None, err_msg
+
+        img_item = data["data"][0]
+        raw_bytes = None
+        if img_item.get("b64_json"):
+            raw_bytes = base64.b64decode(img_item["b64_json"])
+        elif img_item.get("url") and is_safe_external_url(img_item["url"]):
+            dl = requests.get(img_item["url"], timeout=25)
+            if dl.status_code == 200:
+                raw_bytes = dl.content
+
+        if not raw_bytes:
+            return None, "No image bytes returned by OpenAI."
+
+        gen_dir = os.path.join(app.root_path, "static", "generated")
+        os.makedirs(gen_dir, exist_ok=True)
+        fname = f"post_{int(time.time())}_{secrets.token_hex(4)}.png"
+        fpath = os.path.join(gen_dir, fname)
+        with open(fpath, "wb") as f:
+            f.write(raw_bytes)
+
+        public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+        rel_url = f"/static/generated/{fname}"
+        final_url = f"{public_base}{rel_url}" if public_base else rel_url
+        print(f"[AI Image] Generated visual for '{sanitized_topic}' -> {final_url}")
+        return final_url, None
+    except Exception as e:
+        print(f"[AI Image] Exception: {e}")
+        return None, str(e)
+
+
 def parse_time_12h_and_24h(raw_time_str):
     """
     Parses any time string and returns (formatted_12h, time_24h).
@@ -1276,30 +1381,27 @@ def publish_to_facebook(caption, image_url=None, alt_text=None):
         return False, None, "Missing Facebook credentials."
 
     if image_url:
-        if not is_safe_external_url(image_url):
-            print(f"Warning: Prohibited or unsafe image URL rejected: {image_url}")
-        else:
-            try:
-                img_res = requests.get(image_url, timeout=20)
-                if img_res.status_code == 200 and len(img_res.content) > 1000:
-                    files = {"source": ("image.png", img_res.content, "image/png")}
-                    data = {
-                        "caption": caption,
-                        "access_token": page_token
-                    }
-                    if alt_text:
-                        data["alt_text_custom"] = alt_text
+        try:
+            img_bytes = load_image_bytes(image_url, timeout=20)
+            if img_bytes and len(img_bytes) > 1000:
+                files = {"source": ("image.png", img_bytes, "image/png")}
+                data = {
+                    "caption": caption,
+                    "access_token": page_token
+                }
+                if alt_text:
+                    data["alt_text_custom"] = alt_text
 
-                    url = f"{GRAPH_API_BASE}/{page_id}/photos"
-                    res = requests.post(url, files=files, data=data, timeout=30)
-                    res_data = res.json()
-                    if res.status_code == 200 and "id" in res_data:
-                        post_id = res_data.get("post_id") or res_data.get("id")
-                        return True, post_id, None
-                    else:
-                        return False, None, f"Photo upload error: {sanitize_meta_error(res_data)}"
-            except Exception as e:
-                print(f"Warning: Image download failed ({e}), falling back to text feed.")
+                url = f"{GRAPH_API_BASE}/{page_id}/photos"
+                res = requests.post(url, files=files, data=data, timeout=30)
+                res_data = res.json()
+                if res.status_code == 200 and "id" in res_data:
+                    post_id = res_data.get("post_id") or res_data.get("id")
+                    return True, post_id, None
+                else:
+                    return False, None, f"Photo upload error: {sanitize_meta_error(res_data)}"
+        except Exception as e:
+            print(f"Warning: Image upload failed ({e}), falling back to text feed.")
 
     url = f"{GRAPH_API_BASE}/{page_id}/feed"
     payload = {"message": caption, "access_token": page_token}
@@ -1318,6 +1420,7 @@ def publish_to_instagram(caption, image_url, alt_text=None):
     config = get_config()
     ig_id = config["instagram_id"]
     token = config["page_token"]
+    page_id = config["page_id"]
 
     if not ig_id or not token:
         return False, None, "Missing Instagram Account ID or Page Access Token."
@@ -1325,9 +1428,42 @@ def publish_to_instagram(caption, image_url, alt_text=None):
     if not image_url:
         return False, None, "Instagram feed requires an image URL."
 
+    # Instagram Graph API requires a publicly reachable HTTPS image_url.
+    # If image_url is a local generated file (/static/generated/...), host it temporarily
+    # on Meta's own CDN via an unpublished Page photo (published=false) so IG can fetch it.
+    resolved_image_url = image_url.strip()
+    if resolved_image_url.startswith("/static/generated/"):
+        raw_bytes = load_image_bytes(resolved_image_url)
+        if not raw_bytes or not page_id:
+            return False, None, "Generated image could not be staged for Instagram (missing local file or FACEBOOK_PAGE_ID)."
+        try:
+            stage_res = requests.post(
+                f"{GRAPH_API_BASE}/{page_id}/photos",
+                files={"source": ("ig_image.png", raw_bytes, "image/png")},
+                data={"published": "false", "access_token": token},
+                timeout=30
+            )
+            stage_data = stage_res.json()
+            photo_id = stage_data.get("id")
+            if stage_res.status_code == 200 and photo_id:
+                info_res = requests.get(
+                    f"{GRAPH_API_BASE}/{photo_id}?fields=images&access_token={token}",
+                    timeout=15
+                )
+                imgs = info_res.json().get("images", []) if info_res.status_code == 200 else []
+                if imgs and imgs[0].get("source"):
+                    resolved_image_url = imgs[0]["source"]
+                    print(f"[Instagram] Staged local generated image via Meta CDN: {resolved_image_url[:60]}...")
+                else:
+                    return False, None, "Could not resolve public CDN URL from staged Meta photo."
+            else:
+                return False, None, f"Failed staging generated image for Instagram: {sanitize_meta_error(stage_data)}"
+        except Exception as se:
+            return False, None, f"Instagram image staging error: {str(se)}"
+
     container_url = f"{GRAPH_API_BASE}/{ig_id}/media"
     container_payload = {
-        "image_url": image_url,
+        "image_url": resolved_image_url,
         "caption": caption,
         "access_token": token
     }
@@ -1408,38 +1544,35 @@ def publish_to_linkedin(caption, image_url=None, alt_text=None):
 
     # Handle image upload if provided
     if image_url:
-        if not is_safe_external_url(image_url):
-            print(f"Warning: Prohibited or unsafe image URL rejected for LinkedIn: {image_url}")
-        else:
-            try:
-                img_res = requests.get(image_url, timeout=25)
-                if img_res.status_code == 200 and len(img_res.content) > 500:
-                    # 1. Register upload
-                    reg_payload = {
-                        "registerUploadRequest": {
-                            "recipes": ["urn:li:digitalmediaRecipe:feedshare-image"],
-                            "owner": author_urn,
-                            "serviceRelationships": [{
-                                "relationshipType": "OWNER",
-                                "identifier": "urn:li:userGeneratedContent"
-                            }]
-                        }
+        try:
+            img_bytes = load_image_bytes(image_url, timeout=25)
+            if img_bytes and len(img_bytes) > 500:
+                # 1. Register upload
+                reg_payload = {
+                    "registerUploadRequest": {
+                        "recipes": ["urn:li:digitalmediaRecipe:feedshare-image"],
+                        "owner": author_urn,
+                        "serviceRelationships": [{
+                            "relationshipType": "OWNER",
+                            "identifier": "urn:li:userGeneratedContent"
+                        }]
                     }
-                    reg_res = requests.post("https://api.linkedin.com/v2/assets?action=registerUpload", headers=headers, json=reg_payload, timeout=20)
-                    if reg_res.status_code == 200:
-                        reg_data = reg_res.json().get("value", {})
-                        asset_urn = reg_data.get("asset")
-                        upload_url = reg_data.get("uploadMechanism", {}).get("com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest", {}).get("uploadUrl")
-                        if upload_url:
-                            # 2. Upload the raw image bytes
-                            up_res = requests.put(upload_url, data=img_res.content, headers={"Authorization": f"Bearer {token}"}, timeout=30)
-                            if up_res.status_code not in (200, 201):
-                                print(f"LinkedIn image upload warning ({up_res.status_code}), continuing with text post")
-                                asset_urn = None
-                    else:
-                        print("LinkedIn register upload error:", reg_res.text)
-            except Exception as e:
-                print("LinkedIn image processing warning:", e)
+                }
+                reg_res = requests.post("https://api.linkedin.com/v2/assets?action=registerUpload", headers=headers, json=reg_payload, timeout=20)
+                if reg_res.status_code == 200:
+                    reg_data = reg_res.json().get("value", {})
+                    asset_urn = reg_data.get("asset")
+                    upload_url = reg_data.get("uploadMechanism", {}).get("com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest", {}).get("uploadUrl")
+                    if upload_url:
+                        # 2. Upload the raw image bytes
+                        up_res = requests.put(upload_url, data=img_bytes, headers={"Authorization": f"Bearer {token}"}, timeout=30)
+                        if up_res.status_code not in (200, 201):
+                            print(f"LinkedIn image upload warning ({up_res.status_code}), continuing with text post")
+                            asset_urn = None
+                else:
+                    print("LinkedIn register upload error:", reg_res.text)
+        except Exception as e:
+            print("LinkedIn image processing warning:", e)
 
     # Build UGC Post Payload
     if asset_urn:
@@ -1537,14 +1670,23 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
                 f"🏷️ *SEO Alt-Text:* _{alt_text}_"
             )
             photo_url = f"https://api.telegram.org/bot{token}/sendPhoto"
-            payload_photo = {
-                "chat_id": chat_id,
-                "photo": image_url,
-                "caption": photo_caption[:1020],
-                "parse_mode": "Markdown"
-            }
             try:
-                requests.post(photo_url, json=payload_photo, timeout=20)
+                if str(image_url).startswith("/static/generated/"):
+                    raw_photo = load_image_bytes(image_url)
+                    if raw_photo:
+                        requests.post(photo_url, data={
+                            "chat_id": chat_id,
+                            "caption": photo_caption[:1020],
+                            "parse_mode": "Markdown"
+                        }, files={"photo": ("generated.png", raw_photo, "image/png")}, timeout=20)
+                else:
+                    payload_photo = {
+                        "chat_id": chat_id,
+                        "photo": image_url,
+                        "caption": photo_caption[:1020],
+                        "parse_mode": "Markdown"
+                    }
+                    requests.post(photo_url, json=payload_photo, timeout=20)
             except Exception as pe:
                 print("Warning: Photo sending in Telegram failed:", pe)
 
@@ -2035,6 +2177,16 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
         return log_entry
 
     steps.append({"step": 2, "name": "AI Caption Generation", "desc": "Synthesized Option A & Option B + Platform-Tuned Captions (LinkedIn, Instagram, Facebook)", "status": "completed"})
+
+    # Auto-generate AI image ONLY when media_link is missing from the Google Sheet
+    if not image_link:
+        gen_img_url, gen_img_err = generate_ai_image_for_post(topic, opt_a, prompt_guidance)
+        if gen_img_url:
+            image_link = gen_img_url
+            target_item["media_link"] = gen_img_url
+            steps.append({"step": 2.5, "name": "AI Image Generation", "desc": "Generated visual from topic & caption (sheet media link was missing)", "status": "completed"})
+        else:
+            steps.append({"step": 2.5, "name": "AI Image Generation", "desc": f"Skipped ({gen_img_err or 'unavailable'})", "status": "skipped"})
 
     # Generate SEO Alt-Text if image is attached
     if image_link:
