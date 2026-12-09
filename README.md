@@ -1,85 +1,75 @@
-# Social Media Automation
+# Social Media Automation (MST Blockchain)
 
-Automated multi-platform content publishing system:
-- **AI Caption Generation**: Powered by Mistral AI with customized rule book prompts.
-- **Content Calendar**: Google Sheet auto-sync and local `.xlsx` / `.csv` upload.
-- **Publishing Destinations**: Facebook Page and Instagram Business / Creator feed.
-- **Scheduler**: Daily automated background scheduler (`APScheduler`) at 09:00 AM IST.
+Autonomous AI-powered social media publishing, approval, and comment engagement platform built with **Flask**, **OpenAI (`gpt-6.1-sol` & `gpt-image-2.6-flare`)**, **Google Sheets**, **Telegram**, **Meta Graph API**, and **LinkedIn API**.
 
 ---
 
-## 🔒 Production Security & Deployment Checklist
+## Core Features
 
-When deploying to production (VPS, AWS, DigitalOcean, Render, Railway, Heroku, etc.), follow these essential security rules:
-
-### 1. Never Commit `.env` to Git
-- Your `.gitignore` file is already configured to ignore `.env`.
-- Always verify before running `git commit`:
-  ```bash
-  git status
-  ```
-  Ensure `.env` is listed under untracked / ignored files, never staged.
-
-### 2. Environment Variables in Production Platforms
-Instead of copying `.env` files onto production servers:
-- Set environment variables directly in your cloud hosting provider's dashboard (e.g. **Render Environment Variables**, **Heroku Config Vars**, **AWS Parameter Store / Secrets Manager**).
-- Required variables:
-  ```env
-  META_APP_ID=
-  META_APP_SECRET=
-  FACEBOOK_PAGE_ID=
-  FACEBOOK_PAGE_ACCESS_TOKEN=
-  INSTAGRAM_ACCOUNT_ID=
-  MISTRAL_API_KEY=
-  GOOGLE_SHEET_URL=
-  ADMIN_PASSWORD=
-  FLASK_SECRET_KEY=
-  ```
-
-### 3. Change Default Admin Password
-- The default admin password in local development is `admin123`.
-- In production, set a strong, random password via the environment variable:
-  ```env
-  ADMIN_PASSWORD=YourStrongRandomPasswordHere!
-  FLASK_SECRET_KEY=GenerateAStrongRandomSecretKey
-  ```
-
-### 4. Enable HTTPS
-- Never deploy an application transmitting API keys or login credentials over unencrypted HTTP.
-- Use a reverse proxy (e.g., NGINX with Let's Encrypt SSL/TLS) or cloud platforms that provide free automated SSL certificates.
-
-### 5. Production WSGI Server
-- Do not run `python app.py` in production (it uses Flask's single-threaded development server).
-- Use a production WSGI server such as **Gunicorn** or **Waitress**:
-  ```bash
-  # Linux
-  gunicorn -w 2 -b 0.0.0.0:5000 app:app
-
-  # Windows
-  waitress-serve --port=5000 app:app
-  ```
+- **AI Caption & Vision Engine:** Generates platform-tailored **Facebook**, **Instagram**, and **LinkedIn** captions in the **MST Blockchain** brand voice (`#BuildOnMST`) using OpenAI (`gpt-6.1-sol`), reading both the sheet topic and attached Google Drive images.
+- **Conditional AI Image Generation:** Automatically generates a visual via `gpt-image-2.6-flare` (matching the topic & caption) **only when the Google Sheet `Media Link` is missing**, and stages it on Meta CDN for Instagram compatibility.
+- **Google Sheets Scheduler (IST):** Syncs live from Google Sheets (or `.xlsx`/`.csv` upload) and dispatches posts at each row's exact `Scheduled at (IST)` time.
+- **Telegram Approval Workflow:** Sends the post image and all 3 platform captions (Facebook, Instagram, LinkedIn) to Telegram with **`Approve & Publish`** and **`Reject`** buttons.
+- **Multi-Platform Publishing & Analytics:** Publishes directly to **Facebook Page**, **Instagram Business**, and **LinkedIn**, and tracks real-time likes, comments, and shares.
+- **Comment-to-DM Auto-Engager:** Background worker monitors Facebook & Instagram comments, posts public replies, and sends private DMs on keyword match.
+- **Hardened Security:** Admin session auth with rate limiting, constant-time password verification, CSRF/CORS origin checks, SSRF URL validation, XSS sanitization, and HTTP security headers.
 
 ---
 
-## 🚀 Local Setup & Installation (Windows PowerShell)
+## Local Setup (Windows PowerShell)
 
 ```powershell
-# 1. Create a virtual environment
+# 1. Create & activate virtual environment
 python -m venv venv
-
-# 2. Activate the virtual environment
 .\venv\Scripts\Activate.ps1
 
-# 3. Install dependencies
+# 2. Install dependencies
 pip install -r requirements.txt
 
-# 4. Configure .env
+# 3. Configure environment variables
 Copy-Item .env.example .env
-# Fill in your credentials in .env
+# Fill in your API keys and credentials in .env
 
-# 5. Start the local server
+# 4. Run the server
 python app.py
 ```
 
-Open in your browser:
-**http://127.0.0.1:5000**
+Open **`http://127.0.0.1:5000`** in your browser.
+
+---
+
+## Docker & AWS EC2 Deployment
+
+### 1. Required `.env` Variables
+Never commit `.env` to Git (already excluded via `.gitignore`). Create `.env` on your EC2 server using `.env.example`:
+
+```env
+META_APP_ID=
+META_APP_SECRET=
+FACEBOOK_PAGE_ID=
+FACEBOOK_PAGE_ACCESS_TOKEN=
+INSTAGRAM_ACCOUNT_ID=
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-6.1-sol
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+LINKEDIN_ACCESS_TOKEN=
+GOOGLE_SHEET_URL=
+ADMIN_PASSWORD=YourStrongPasswordHere
+FLASK_SECRET_KEY=YourRandomHexSecretKey
+ALLOWED_ORIGINS=http://YOUR_EC2_IP:5000
+```
+
+### 2. Build & Start with Docker Compose
+The included `Dockerfile` runs Gunicorn with `--workers 1 --threads 4` so `APScheduler` and Telegram polling run cleanly in a single worker without duplicate triggers, and `docker-compose.yml` persists logs and approvals in `./data:/app/data`.
+
+```bash
+# Open port 5000 (or 80/443 behind Nginx) in your EC2 Security Group
+docker compose up -d --build
+```
+
+### 3. Updating Credentials After Deployment
+```bash
+nano .env
+docker compose up -d
+```
