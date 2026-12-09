@@ -30,3 +30,4 @@ __pycache__/
 pending_approvals.json
 publish_logs.json
 lead_magnet_logs.json
+data/

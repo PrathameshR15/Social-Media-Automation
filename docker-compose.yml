@@ -10,7 +10,9 @@ services:
     environment:
       - PORT=5000
       - TZ=Asia/Kolkata
+      - LOG_DATA_DIR=/app/data
     volumes:
       - ./automation_state.json:/app/automation_state.json
       - ./lead_magnet_settings.json:/app/lead_magnet_settings.json
       - ./rulebook.json:/app/rulebook.json
+      - ./data:/app/data
