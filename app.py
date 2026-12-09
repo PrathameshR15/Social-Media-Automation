@@ -96,6 +96,7 @@ def add_security_and_cors_headers(response):
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     return response
 
 # ------------------------------------------------------------
@@ -210,8 +211,8 @@ def require_login():
         if origin and not is_allowed_origin(origin):
             return jsonify({"error": "Forbidden: Cross-origin request rejected."}), 403
 
-    # Allow login page, logout, static files, and auth check/login APIs without authentication
-    if request.endpoint in ("login", "logout", "static", "auth_login", "auth_status"):
+    # Allow login page, logout, robots.txt, static files, and auth check/login APIs without authentication
+    if request.endpoint in ("login", "logout", "robots_txt", "static", "auth_login", "auth_status"):
         return None
     if not session.get("logged_in"):
         if request.path.startswith("/api/"):
@@ -244,12 +245,18 @@ def logout():
     return redirect(url_for("login"))
 
 
+@app.route("/robots.txt")
+def robots_txt():
+    return "User-agent: *\nDisallow: /\n", 200, {"Content-Type": "text/plain; charset=utf-8"}
+
+
 LOGIN_TEMPLATE = """
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
   <title>Login | Social Media Automation</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
