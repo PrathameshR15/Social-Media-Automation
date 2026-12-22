@@ -1,18 +1,24 @@
 # Social Media Automation (MST Blockchain)
 
-Autonomous AI-powered social media publishing, approval, and comment engagement platform built with **Flask**, **OpenAI (`gpt-6.1-sol` & `gpt-image-2.6-flare`)**, **Google Sheets**, **Telegram**, **Meta Graph API**, and **LinkedIn API**.
+Multi-profile, AI-powered social media research, generation, approval, and publishing platform built with **Flask**, **OpenAI (`gpt-6.3-astra` & `gpt-image-2.6-sunburst`)**, **OpenAI Web Search**, **Google Sheets**, **Telegram (multi-bot)**, **Meta Graph API**, and **LinkedIn API**.
 
 ---
 
 ## Core Features
 
-- **AI Caption & Vision Engine:** Generates platform-tailored **Facebook**, **Instagram**, and **LinkedIn** captions in the **MST Blockchain** brand voice (`#BuildOnMST`) using OpenAI (`gpt-6.1-sol`), reading both the sheet topic and attached Google Drive images.
-- **Conditional AI Image Generation:** Automatically generates a visual via `gpt-image-2.6-flare` (matching the topic & caption) **only when the Google Sheet `Media Link` is missing**, and stages it on Meta CDN for Instagram compatibility.
-- **Google Sheets Scheduler (IST):** Syncs live from Google Sheets (or `.xlsx`/`.csv` upload) and dispatches posts at each row's exact `Scheduled at (IST)` time.
-- **Telegram Approval Workflow:** Sends the post image and all 3 platform captions (Facebook, Instagram, LinkedIn) to Telegram with **`Approve & Publish`** and **`Reject`** buttons.
-- **Multi-Platform Publishing & Analytics:** Publishes directly to **Facebook Page**, **Instagram Business**, and **LinkedIn**, and tracks real-time likes, comments, and shares.
-- **Comment-to-DM Auto-Engager:** Background worker monitors Facebook & Instagram comments, posts public replies, and sends private DMs on keyword match.
-- **Hardened Security:** Admin session auth with rate limiting, constant-time password verification, CSRF/CORS origin checks, SSRF URL validation, XSS sanitization, and HTTP security headers.
+- **5-Profile Isolated Workspace:** Supports independent profiles (`pratham`, `rahul`, `ashish`, `user4`, `user5`) with per-user login (`bcrypt`), locked sessions, encrypted credentials (`user_store.py` + Fernet), separate voice/rules (`user_profiles/<id>.json`), separate Google Sheets, separate generated image folders (`static/generated/<id>/`), and strict `profile_id` routing across all FB/IG/LI publish & approval paths.
+- **Trend & News Research (`trend_research.py`):** Uses **OpenAI Web Search** (Responses API, `gpt-6.3-astra`) to discover recent AI, Blockchain, Web3, RWA, FinTech, and technology trends from credible sources. Scores every candidate on **Freshness, Credibility, Industry Relevance, and Audience Interest**, selects the top topics, extracts verified facts + citation links, and persists reports per profile in `trend_reports/<id>.json`.
+  - `GET /api/trends` — Load latest saved trend report for the active profile.
+  - `POST /api/trends/research` — Run live OpenAI Web Search + Topic Analysis.
+  - `POST /api/trends/brief` — Format a selected topic into a strictly grounded caption brief.
+- **AI Caption Engine (`gpt-6.3-astra`):** Generates platform-specific **Facebook**, **Instagram**, and **LinkedIn** captions with rotating formats (`story`, `contrarian take`, `short list`, `lesson learned`, `myth vs reality`), deduplication against the last 5 captions, banned-word filtering, and grounded facts.
+- **Editorial AI Image Generator (`gpt-image-2.6-sunburst`):** Generates topic-matched, executive real-world visuals when `Media Link` is missing, rotating across **6 distinct layout, typography, and accent presets** (never repeating the last 3 layouts).
+- **Google Sheets Scheduler (IST):** Syncs live from each profile's Google Sheet (or `.xlsx`/`.csv` upload) and dispatches posts at each row's exact `Scheduled at (IST)` time.
+- **Dedicated Multi-Bot Telegram Approvals:** Supports a **separate Telegram bot token and comma-separated chat IDs per profile** (e.g. user + Admin sync). Each bot runs in its own dedicated long-polling thread for instant **Approve & Publish**, **Reject**, and **Regenerate Caption & Image** responses with `409 Conflict` detection.
+- **Automatic Data Retention Cleanup:** Runs on startup and daily at **`03:30 IST`** — auto-deletes topic/log records older than **6 months (`180` days)** and generated images older than **3 months (`90` days)** while keeping metadata and brand assets intact.
+- **Modern UI:** Features custom black brand logo (`static/brand-logo-black.png`), clean Studio view, and GPU-accelerated **3D tile fall-and-turn → assemble** tab transitions.
+- **Comment-to-DM Auto-Engager & Sentiment Analysis:** Background comment engagement for Facebook/Instagram plus the independent `sentiment_analysis/` module.
+- **Hardened Security:** Rate-limited auth, `bcrypt` passwords, Fernet-encrypted DB credentials, CSRF/CORS origin checks, SSRF URL validation, XSS sanitization, `noindex`/`nofollow` headers, and `robots.txt`.
 
 ---
 
@@ -28,9 +34,9 @@ pip install -r requirements.txt
 
 # 3. Configure environment variables
 Copy-Item .env.example .env
-# Fill in your API keys and credentials in .env
+# Fill in your API keys, profile credentials, and Telegram bots in .env
 
-# 4. Run the server
+# 4. Run the server (development)
 python app.py
 ```
 
@@ -38,38 +44,44 @@ Open **`http://127.0.0.1:5000`** in your browser.
 
 ---
 
-## Docker & AWS EC2 Deployment
+## Quick Cloudflare Tunnel (Testing)
 
-### 1. Required `.env` Variables
-Never commit `.env` to Git (already excluded via `.gitignore`). Create `.env` on your EC2 server using `.env.example`:
-
-```env
-META_APP_ID=
-META_APP_SECRET=
-FACEBOOK_PAGE_ID=
-FACEBOOK_PAGE_ACCESS_TOKEN=
-INSTAGRAM_ACCOUNT_ID=
-OPENAI_API_KEY=
-OPENAI_MODEL=gpt-6.1-sol
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
-LINKEDIN_ACCESS_TOKEN=
-GOOGLE_SHEET_URL=
-ADMIN_PASSWORD=YourStrongPasswordHere
-FLASK_SECRET_KEY=YourRandomHexSecretKey
-ALLOWED_ORIGINS=http://YOUR_EC2_IP:5000
+```powershell
+cloudflared tunnel --url http://localhost:5000
 ```
 
-### 2. Build & Start with Docker Compose
-The included `Dockerfile` runs Gunicorn with `--workers 1 --threads 4` so `APScheduler` and Telegram polling run cleanly in a single worker without duplicate triggers, and `docker-compose.yml` persists logs and approvals in `./data:/app/data`.
+If publishing to **Instagram**, copy the `https://....trycloudflare.com` URL into `PUBLIC_BASE_URL` in `.env` and restart the server (LinkedIn & Facebook upload image bytes directly and don't require it).
 
-```bash
-# Open port 5000 (or 80/443 behind Nginx) in your EC2 Security Group
-docker compose up -d --build
-```
+---
 
-### 3. Updating Credentials After Deployment
-```bash
-nano .env
-docker compose up -d
-```
+## Production & AWS EC2 Deployment
+
+### 1. Environment Variables
+Never commit `.env`, `.fernet_key`, `.flask_secret`, or `user_settings.db` (all excluded via `.gitignore`). Copy `.env.example` to `.env` on your server and set:
+- `ADMIN_PASSWORD`, per-user `*_LOGIN_PASSWORD` (strong passwords)
+- `FLASK_SECRET_KEY` (fixed random hex secret so logins survive restarts)
+- `FERNET_KEY` (fixed key for encrypted `user_settings.db`)
+- `PUBLIC_BASE_URL=https://yourdomain.com`
+- `OPENAI_API_KEY`, `OPENAI_MODEL=gpt-6.3-astra`, `OPENAI_IMAGE_MODEL=gpt-image-2.6-sunburst`
+- Per-profile `*_GOOGLE_SHEET_URL`, `*_TELEGRAM_BOT_TOKEN`, `*_TELEGRAM_CHAT_ID`, and social tokens
+- `TOPIC_RETENTION_DAYS=180` (6 months), `IMAGE_RETENTION_DAYS=90` (3 months)
+
+### 2. Run with 1 Worker (Important)
+Always run with **1 worker** so `APScheduler` and Telegram polling threads never run twice or trigger `409 Conflict`:
+
+- **Linux / AWS EC2:**
+  ```bash
+  pip install gunicorn
+  gunicorn -w 1 --threads 8 -b 0.0.0.0:5000 app:app
+  ```
+- **Windows:**
+  ```powershell
+  pip install waitress
+  waitress-serve --host=0.0.0.0 --port=5000 app:app
+  ```
+- **Docker Compose:**
+  ```bash
+  docker compose up -d --build
+  ```
+
+> **Note:** Never run your local laptop and a hosted server using the **same** Telegram bot token simultaneously — Telegram allows only one `getUpdates` poller per bot token.
