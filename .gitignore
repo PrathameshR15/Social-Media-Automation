@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 .flask_secret
+.fernet_key
 *.pem
 *.key
 *.cert
@@ -23,11 +24,15 @@ pending_approvals.json
 publish_logs.json
 lead_magnet_logs.json
 static/generated/
+trend_reports/
 data/
 cookie*.txt
 *.log
 *.sqlite
 *.db
+user_settings.db
+user_settings.db-wal
+user_settings.db-shm
 
 # Data & calendar files (client/internal content calendars)
 *.xlsx

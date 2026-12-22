@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MST Blockchain Sentiment Analysis Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/sentiment/static/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Mobile Top Bar & Drawer Backdrop -->
+        <div class="mobile-topbar">
+            <button id="sidebarToggleBtn" class="mobile-sidebar-toggle" type="button" aria-label="Open filters and controls">
+                ☰ Filters &amp; Controls
+            </button>
+            <span class="mobile-topbar-title">MST Sentiment</span>
+        </div>
+        <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-inner">
+                <div class="sidebar-mobile-header">
+                    <span class="sidebar-mobile-label">Filters &amp; Controls</span>
+                    <button id="sidebarCloseBtn" class="sidebar-close-btn" type="button" aria-label="Close sidebar">✕</button>
+                </div>
+                <div class="sidebar-section">
+                    <h2 class="sidebar-title">Data Scope Filter</h2>
+                    <p class="sidebar-label">Select Scope</p>
+                    <div class="radio-group" id="scopeRadioGroup" role="radiogroup" aria-label="Select Scope">
+                        <label class="radio-option">
+                            <input type="radio" name="scopeFilter" value="My Social Media Include" checked />
+                            <span>My Social Media Include</span>
+                        </label>
+                        <label class="radio-option">
+                            <input type="radio" name="scopeFilter" value="My Social Media Exclude" />
+                            <span>My Social Media Exclude</span>
+                        </label>
+                        <label class="radio-option">
+                            <input type="radio" name="scopeFilter" value="Google Data" />
+                            <span>Google Data</span>
+                        </label>
+                    </div>
+
+                    <div id="scopeStatusBanner" class="status-banner sage">Loading data...</div>
+
+                    <!-- Exclude Debug & Official Pages (shown only for My Social Media Exclude) -->
+                    <div id="excludeSection" class="exclude-section hidden">
+                        <label class="checkbox-option">
+                            <input type="checkbox" id="showExclusionDebug" />
+                            <span>Show exclusion debug info</span>
+                        </label>
+                        <div id="exclusionDebugWrap" class="debug-table-wrap hidden">
+                            <table class="mini-table">
+                                <thead>
+                                    <tr>
+                                        <th>Platform</th>
+                                        <th>Before</th>
+                                        <th>After</th>
+                                        <th>Excluded</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="exclusionDebugBody"></tbody>
+                            </table>
+                        </div>
+
+                        <details class="sidebar-expander">
+                            <summary>Excluded Official Pages</summary>
+                            <ul class="official-links">
+                                <li>📘 <strong>Facebook</strong>: <a href="https://www.facebook.com/mstblockchain" target="_blank" rel="noopener">fb.com/mstblockchain</a></li>
+                                <li>▶️ <strong>YouTube</strong>: <a href="https://www.youtube.com/@MST_Blockchain" target="_blank" rel="noopener">youtube.com/@MST_Blockchain</a></li>
+                                <li>📸 <strong>Instagram</strong>: <a href="https://www.instagram.com/mstblockchain/" target="_blank" rel="noopener">instagram.com/mstblockchain/</a></li>
+                                <li>💼 <strong>LinkedIn</strong>: <a href="https://www.linkedin.com/company/mstblockchain/" target="_blank" rel="noopener">linkedin.com/company/mstblockchain/</a></li>
+                                <li>🐦 <strong>Twitter/X</strong>: <a href="https://x.com/mstblockchain" target="_blank" rel="noopener">x.com/mstblockchain</a></li>
+                            </ul>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="sidebar-section">
+                    <label for="keywordsInput" class="sidebar-label">Keywords</label>
+                    <input
+                        id="keywordsInput"
+                        class="text-input"
+                        type="text"
+                        value="MST, MST Blockchain, MST Token"
+                        title="Filter by keywords (comma-separated). Changing this updates all dashboard data dynamically."
+                    />
+                    <p class="input-help">Comma-separated keywords update dashboard data dynamically.</p>
+                </div>
+
+                <hr class="divider" />
+
+                <div class="sidebar-section">
+                    <h2 class="sidebar-title">Data Collection</h2>
+                    <p class="sidebar-desc">Run the analysis pipeline directly from here:</p>
+                    <button id="sidebarRunPipelineBtn" class="btn btn-primary" type="button">Run Pipeline</button>
+
+                    <div class="slider-group">
+                        <div class="slider-header">
+                            <label for="maxPostsSlider" class="sidebar-label">Max Posts to Analyze</label>
+                            <span id="maxPostsValue" class="slider-val">0</span>
+                        </div>
+                        <input id="maxPostsSlider" class="range-slider" type="range" min="0" max="1" value="1" />
+                    </div>
+
+                    <button id="sidebarRunApifyBtn" class="btn btn-primary" type="button">Run APify API</button>
+
+                    <div id="pipelineAlertBanner" class="pipeline-alert hidden"></div>
+                    <div id="pipelineSuccessBanner" class="pipeline-success-banner hidden">
+                        Pipeline finished! Real live data updated.
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="page-header">
+                <div>
+                    <h1 class="page-title">MST Blockchain Sentiment Analysis Dashboard</h1>
+                    <p id="pageCaption" class="page-caption">Filter active: <strong>My Social Media Include</strong> (0 items analyzed)</p>
+                </div>
+                <div id="loadingSpinner" class="spinner-pill hidden">
+                    <span class="spinner-dot"></span>
+                    <span id="loadingSpinnerText">Refreshing data...</span>
+                </div>
+            </header>
+
+            <!-- Row 1: 4 Executive KPI Cards -->
+            <section class="kpi-grid" aria-label="Key Metrics">
+                <article class="kpi-card">
+                    <div class="kpi-icon-box">📨</div>
+                    <div id="kpiTotalValue" class="kpi-value">0</div>
+                    <div class="kpi-label">Total Posts Analyzed</div>
+                </article>
+
+                <article class="kpi-card">
+                    <div class="kpi-icon-box">📈</div>
+                    <div id="kpiPosValue" class="kpi-value">0.0%</div>
+                    <div class="kpi-label">Positive Sentiment</div>
+                </article>
+
+                <article class="kpi-card">
+                    <div class="kpi-icon-box">🛡️</div>
+                    <div id="kpiNegValue" class="kpi-value">0.0%</div>
+                    <div class="kpi-label">Negative Sentiment</div>
+                </article>
+
+                <article class="kpi-card">
+                    <div class="kpi-icon-box">⚡</div>
+                    <div id="kpiNeuValue" class="kpi-value status-active">0.0% NEU</div>
+                    <div class="kpi-label">Analysis Engine</div>
+                </article>
+            </section>
+
+            <!-- Row 2: 2-Column Workspace (Pipeline Dispatch + Connected Channels) -->
+            <section class="workspace-grid">
+                <div class="workspace-left">
+                    <div class="exec-panel">
+                        <div class="exec-panel-header">
+                            <div class="pill-row">
+                                <span class="exec-pill amber">TODAY'S ANALYSIS</span>
+                                <span id="latestTsPill" class="exec-pill neutral">🕒 --</span>
+                            </div>
+                        </div>
+
+                        <div class="exec-subcard">
+                            <div class="exec-sublabel">ACTIVE MONITORING TOPIC &amp; KEYWORDS</div>
+                            <div class="exec-subtitle">MST Blockchain Sentiment &amp; Semantic Intelligence</div>
+                            <div class="exec-flow">
+                                <span class="exec-flow-node"><span class="exec-dot" style="background:#247A53;"></span>Apify Scrapers</span>
+                                <span class="exec-flow-line"></span>
+                                <span class="exec-flow-node"><span class="exec-dot" style="background:#B9975B;"></span>Text Cleaner</span>
+                                <span class="exec-flow-line"></span>
+                                <span class="exec-flow-node"><span class="exec-dot" style="background:#2C6FA8;"></span>RoBERTa + NLTK</span>
+                                <span class="exec-flow-line"></span>
+                                <span class="exec-flow-node"><span class="exec-dot" style="background:#182E24;"></span>SQLite &amp; Charts</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="action-buttons-row">
+                        <button id="mainRunApifyBtn" class="btn btn-secondary" type="button">⚡ Run Apify Scraper</button>
+                        <button id="mainRunPipelineBtn" class="btn btn-primary" type="button">▶ Run Full Pipeline</button>
+                    </div>
+                </div>
+
+                <div class="exec-panel channels-panel">
+                    <h2 class="panel-heading">Connected Channels</h2>
+                    <div id="channelsList" class="channels-list"></div>
+                </div>
+            </section>
+
+            <hr class="divider" />
+
+            <!-- Row 3: Charts (Pie + Platform Grouped Bar) -->
+            <section class="charts-grid-2">
+                <div class="chart-section">
+                    <h2 class="section-heading">Sentiment Distribution</h2>
+                    <div class="card-box chart-card">
+                        <canvas id="sentimentPieChart"></canvas>
+                        <p id="pieEmptyMsg" class="empty-state hidden">No data available.</p>
+                    </div>
+                </div>
+
+                <div class="chart-section">
+                    <h2 class="section-heading">Sentiment by Platform</h2>
+                    <div class="card-box chart-card">
+                        <canvas id="platformBarChart"></canvas>
+                        <p id="barEmptyMsg" class="empty-state hidden">No data available.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Row 4: Monthly Trend Line Chart -->
+            <section class="trend-section">
+                <h2 class="section-heading">Sentiment Trend (Monthly Comparison)</h2>
+                <div class="card-box chart-card chart-card-wide">
+                    <canvas id="monthlyTrendChart"></canvas>
+                    <p id="trendEmptyMsg" class="empty-state hidden">No monthly sentiment data available.</p>
+                </div>
+            </section>
+
+            <!-- Row 5: Tables (Top Hashtags + Recent Posts & Comments) -->
+            <section class="tables-grid">
+                <div class="table-col-left">
+                    <h2 class="section-heading">Top Hashtags</h2>
+                    <div class="card-box table-card">
+                        <div id="hashtagsTableWrap" class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Hashtag</th>
+                                        <th class="num-col">Count</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="hashtagsBody"></tbody>
+                            </table>
+                        </div>
+                        <div id="hashtagsEmptyMsg" class="info-box hidden">No hashtags found in live data.</div>
+                    </div>
+                </div>
+
+                <div class="table-col-right">
+                    <h2 id="recentTableTitle" class="section-heading">Recent Posts &amp; Comments</h2>
+                    <div class="platform-filter-wrap">
+                        <span class="filter-label">Select platform(s)</span>
+                        <div id="platformChips" class="platform-chips"></div>
+                    </div>
+                    <div class="card-box table-card">
+                        <div id="recentTableWrap" class="table-scroll recent-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date &amp; Time</th>
+                                        <th>Author</th>
+                                        <th>Profile Link</th>
+                                        <th>Platform</th>
+                                        <th>Sentiment</th>
+                                        <th>Post Caption / Comment / Text</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recentPostsBody"></tbody>
+                            </table>
+                        </div>
+                        <div id="recentEmptyMsg" class="info-box hidden">No posts or comments available.</div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/sentiment/static/app.js"></script>
+</body>
+</html>

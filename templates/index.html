@@ -153,25 +153,27 @@
     }
 
     .brand-cube {
-      width: 42px;
-      height: 42px;
+      width: 44px;
+      height: 44px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #263D32, #17231C);
+      background: linear-gradient(145deg, #FFFCF5, #F1EAD8);
       border: 1px solid var(--gold-accent);
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 0 16px rgba(198, 170, 117, 0.35);
+      padding: 6px;
+      box-shadow: 0 4px 16px rgba(198, 170, 117, 0.35);
       transform: rotateX(10deg) rotateY(-10deg);
       transition: transform 0.4s ease;
     }
     .brand-cube:hover {
       transform: rotateX(0deg) rotateY(0deg) scale(1.08);
     }
-    .brand-cube svg {
-      width: 22px;
-      height: 22px;
-      fill: var(--gold-accent);
+    .brand-cube img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
     }
 
     .brand-text h1 {
@@ -435,19 +437,55 @@
     /* Screen Tab View Container */
     .spatial-view {
       display: none;
-      animation: enterSpatial 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      perspective: 1400px;
+      transform-style: preserve-3d;
     }
     .spatial-view.active {
       display: block;
     }
-    @keyframes enterSpatial {
-      from {
-        opacity: 0;
-        transform: translateY(12px) rotateX(1deg);
-      }
-      to {
+    .spatial-view.tile-leaving {
+      display: block;
+      pointer-events: none;
+    }
+    .tile-fall {
+      will-change: transform, opacity;
+      transform-origin: center top;
+      backface-visibility: hidden;
+      animation: tileFallAndTurn 0.42s cubic-bezier(0.55, 0.06, 0.68, 0.19) var(--tile-delay, 0ms) forwards;
+    }
+    .tile-assemble {
+      will-change: transform, opacity;
+      transform-origin: center center;
+      backface-visibility: hidden;
+      animation: tileAssemble3D 0.56s cubic-bezier(0.2, 0.9, 0.25, 1) var(--tile-delay, 0ms) both;
+    }
+    @keyframes tileFallAndTurn {
+      0% {
         opacity: 1;
-        transform: translateY(0) rotateX(0deg);
+        transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: perspective(1200px) translate3d(calc(var(--tile-dir, 1) * 34px), 115px, -160px) rotateX(-52deg) rotateY(calc(var(--tile-dir, 1) * 26deg)) rotateZ(calc(var(--tile-dir, 1) * 11deg)) scale(0.84);
+      }
+    }
+    @keyframes tileAssemble3D {
+      0% {
+        opacity: 0;
+        transform: perspective(1200px) translate3d(calc(var(--tile-dir, 1) * -28px), -64px, -140px) rotateX(42deg) rotateY(calc(var(--tile-dir, 1) * -22deg)) rotateZ(calc(var(--tile-dir, 1) * -7deg)) scale(0.88);
+      }
+      72% {
+        opacity: 1;
+        transform: perspective(1200px) translate3d(0, 5px, 12px) rotateX(-4deg) rotateY(calc(var(--tile-dir, 1) * 2deg)) rotateZ(0deg) scale(1.01);
+      }
+      100% {
+        opacity: 1;
+        transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tile-fall, .tile-assemble {
+        animation: none !important;
       }
     }
 
@@ -1190,6 +1228,202 @@
       box-shadow: none;
     }
 
+    /* Enterprise Analytics Chart */
+    .enterprise-chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .enterprise-legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .enterprise-chart-frame {
+      display: flex;
+      align-items: stretch;
+      position: relative;
+      width: 100%;
+    }
+    .chart-y-axis {
+      width: 44px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 196px;
+      padding-right: 10px;
+      text-align: right;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.66rem;
+      color: var(--text-dim);
+      border-right: 1px solid #D8CEBD;
+      user-select: none;
+    }
+    .chart-y-tick {
+      line-height: 1;
+      transform: translateY(-4px);
+    }
+    .chart-y-tick:last-child {
+      transform: translateY(2px);
+    }
+    .analytics-chart-scroll {
+      flex: 1;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      position: relative;
+    }
+    .analytics-chart-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .analytics-chart-scroll::-webkit-scrollbar-thumb {
+      background: #D2C5B0;
+      border-radius: 9999px;
+    }
+    .analytics-chart-track {
+      display: flex;
+      align-items: flex-start;
+      min-width: max-content;
+      position: relative;
+    }
+    .chart-plot-grid {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 196px;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .chart-grid-line {
+      width: 100%;
+      height: 1px;
+      background: rgba(228, 217, 199, 0.75);
+    }
+    .chart-grid-line.baseline {
+      background: #D8CEBD;
+    }
+    .chart-post-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 136px;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 1;
+      cursor: default;
+      transition: background 0.15s ease;
+      border-radius: 6px;
+    }
+    .chart-post-col:hover {
+      background: rgba(38, 61, 50, 0.035);
+    }
+    .chart-bars-group {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 6px;
+      height: 196px;
+      width: 100%;
+      padding: 0 10px;
+    }
+    .chart-vbar-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      width: 14px;
+    }
+    .chart-vbar-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.62rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      line-height: 1;
+    }
+    .chart-vbar {
+      width: 100%;
+      min-height: 2px;
+      border-radius: 3px 3px 0 0;
+      transition: height 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.15s ease;
+    }
+    .chart-post-col:hover .chart-vbar {
+      filter: brightness(1.08);
+    }
+    .chart-vbar.views { background: #3B6E8C; }
+    .chart-vbar.likes { background: #263D32; }
+    .chart-vbar.comments { background: #B89658; }
+    .chart-post-meta {
+      padding: 10px 8px 6px;
+      text-align: center;
+      width: 100%;
+    }
+    .chart-post-date {
+      font-size: 0.67rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .chart-plat-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .chart-post-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 3px;
+    }
+    .chart-floating-tooltip {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      display: none;
+      min-width: 220px;
+      max-width: 280px;
+      background: #17231C;
+      color: #FFFCF5;
+      border: 1px solid rgba(198, 170, 117, 0.45);
+      border-radius: 10px;
+      padding: 10px 12px;
+      box-shadow: 0 12px 30px rgba(23, 35, 28, 0.3);
+      font-size: 0.74rem;
+      line-height: 1.45;
+    }
+
     @keyframes pulseRing {
       0% { box-shadow: 0 0 0 0 rgba(63, 112, 77, 0.65); }
       70% { box-shadow: 0 0 0 7px rgba(63, 112, 77, 0); }
@@ -1321,9 +1555,12 @@
         display: none;
       }
       /* Screen & Canvas */
-      body {
-        padding: max(12px, env(safe-area-inset-top)) 10px 60px;
+      html, body {
         overflow-x: clip;
+        max-width: 100%;
+      }
+      body {
+        padding: max(12px, env(safe-area-inset-top)) 10px max(48px, env(safe-area-inset-bottom));
       }
       .spatial-viewport {
         max-width: 100%;
@@ -1404,7 +1641,8 @@
         padding: 4px;
         gap: 4px;
         border-radius: var(--radius-pill);
-        background: rgba(14, 22, 17, 0.95);
+        background: var(--surface-raised);
+        border: 1px solid var(--border-panel);
       }
       .spatial-tab-bar::-webkit-scrollbar {
         display: none;
@@ -1446,15 +1684,80 @@
         margin-top: 4px;
       }
 
-      /* General Spatial Panels */
+      /* General Spatial Panels & Grid Blowout Prevention */
+      .overview-content-grid > *,
+      .studio-control-split > *,
+      .analytics-grid-spatial > *,
+      .editor-layout-grid > *,
+      .spatial-collapse,
+      .spatial-collapse-body {
+        min-width: 0;
+        max-width: 100%;
+      }
       .spatial-panel {
         padding: 16px 14px;
         border-radius: 16px;
         margin-bottom: 16px;
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
       }
       .raised-elevation {
         padding: 16px 14px;
         border-radius: 16px;
+      }
+      .overview-spotlight-panel {
+        padding: 16px 14px !important;
+      }
+      .overview-spotlight-inner {
+        padding: 14px 12px !important;
+      }
+      #overviewTopicTitle {
+        font-size: 1.18rem !important;
+        line-height: 1.3 !important;
+        overflow-wrap: anywhere;
+      }
+      .overview-cta-row .btn-spatial {
+        flex: 1 1 100%;
+        justify-content: center;
+        padding: 11px 16px !important;
+      }
+      .connected-channel-row {
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 12px !important;
+      }
+      .connected-channel-row > div:first-child {
+        min-width: 0;
+        flex: 1 1 180px;
+      }
+      .connected-channel-row > div:first-child > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .studio-canvas-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+      }
+      .studio-canvas-actions {
+        width: 100%;
+        flex-wrap: wrap;
+      }
+      .studio-canvas-actions .btn-spatial {
+        flex: 1 1 46%;
+        justify-content: center;
+      }
+      .studio-staged-header {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .studio-switch-row {
+        min-width: 0;
+        flex: 1 1 200px;
+      }
+      .spatial-switch {
+        flex-shrink: 0;
       }
 
       /* 7-Dimensional Studio Workflow Board */
@@ -1573,10 +1876,34 @@
         grid-template-columns: 1fr;
         gap: 14px;
       }
+      .enterprise-chart-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .enterprise-legend {
+        flex-wrap: wrap;
+        gap: 10px 14px;
+      }
+      .chart-y-axis {
+        width: 34px;
+        padding-right: 6px;
+        font-size: 0.62rem;
+      }
+      .chart-post-col {
+        width: 116px;
+      }
+      .chart-floating-tooltip {
+        max-width: calc(100vw - 24px);
+      }
       .lead-magnet-header {
         flex-direction: column;
         align-items: stretch;
         gap: 12px;
+      }
+      #studioTelemetryLogs {
+        overflow-wrap: anywhere;
+        word-break: break-word;
       }
 
       /* Touch-Friendly Form Controls (Prevents iOS Auto-Zoom) */
@@ -1645,10 +1972,17 @@
       .calendar-table-spatial {
         min-width: 520px;
       }
+      .chart-post-col {
+        width: 108px;
+      }
+      .lead-magnet-header > div:last-child .btn-spatial {
+        flex: 1 1 44%;
+        justify-content: center;
+      }
     }
   </style>
 </head>
-<body>
+<body data-just-logged-in="{{ 'true' if just_logged_in else 'false' }}" data-welcome-name="{{ welcome_name | e if welcome_name is defined else 'Admin' }}">
 
   <!-- ========================================================================
        FULL-SCREEN ADMIN SECURITY LOCK OVERLAY
@@ -1693,9 +2027,7 @@
     <header class="floating-nav">
       <div class="brand-cluster">
         <div class="brand-cube">
-          <svg viewBox="0 0 24 24">
-            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-          </svg>
+          <img src="/static/brand-logo-black.png" alt="Logo">
         </div>
         <div class="brand-text">
           <h1>Social Media Automation</h1>
@@ -1719,6 +2051,9 @@
         </button>
         <button class="tab-item" onclick="switchSpatialTab('analytics', this)">
           <span>Analytics</span>
+        </button>
+        <button class="tab-item" onclick="switchSpatialTab('sentiment', this)">
+          <span>Sentiment</span>
         </button>
         <button class="tab-item" onclick="switchSpatialTab('vault', this)">
           <span>Settings</span>
@@ -1786,7 +2121,7 @@
 
       <div class="overview-content-grid">
         <!-- Spotlight Today's Content (Primary Feature) -->
-        <div class="spatial-panel raised-elevation" style="padding: 28px;">
+        <div class="spatial-panel raised-elevation overview-spotlight-panel" style="padding: 28px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 10px;">
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
               <div class="gyro-3d-wrap" title="Autonomous Engine Active">
@@ -1807,7 +2142,7 @@
           </div>
 
           <!-- Active Spotlight Post Details -->
-          <div style="background: var(--surface-panel); border: 1px solid var(--border-panel); border-radius: var(--radius-lg); padding: 24px; margin-bottom: 20px; box-shadow: 0 8px 24px rgba(38, 61, 50, 0.05);">
+          <div class="overview-spotlight-inner" style="background: var(--surface-panel); border: 1px solid var(--border-panel); border-radius: var(--radius-lg); padding: 24px; margin-bottom: 20px; box-shadow: 0 8px 24px rgba(38, 61, 50, 0.05);">
             <div style="font-size: 0.74rem; color: var(--gold-accent); font-weight: 800; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.06em;">Active Scheduled Topic</div>
             <h2 id="overviewTopicTitle" style="font-size: 1.55rem; font-weight: 800; line-height: 1.25; margin-bottom: 14px; color: var(--text-primary); letter-spacing: -0.02em;">
               Checking scheduled queue...
@@ -1839,7 +2174,7 @@
               </div>
             </div>
 
-            <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+            <div class="overview-cta-row" style="display: flex; gap: 12px; flex-wrap: wrap;">
               <button class="btn-spatial btn-cyan-3d" style="padding: 12px 24px; font-size: 0.9rem;" onclick="sendToTelegramForApproval()">
                 Dispatch to Telegram
               </button>
@@ -1867,7 +2202,7 @@
             <span>Connected Channels</span>
           </h4>
           <div style="display: flex; flex-direction: column; gap: 12px;">
-            <div style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
+            <div class="connected-channel-row" style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
               <div style="display: flex; align-items: center; gap: 12px;">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.97h-1.514c-1.491 0-1.956.93-1.956 1.886v2.267h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073z"/></svg>
                 <div>
@@ -1877,7 +2212,7 @@
               </div>
               <span id="badgeFbState" class="tab-badge">Verified</span>
             </div>
-            <div style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
+            <div class="connected-channel-row" style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
               <div style="display: flex; align-items: center; gap: 12px;">
                 <svg width="22" height="22" viewBox="0 0 24 24"><defs><linearGradient id="igGradCard" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#F58529"/><stop offset="50%" stop-color="#DD2A7B"/><stop offset="100%" stop-color="#515BD4"/></linearGradient></defs><path fill="url(#igGradCard)" d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/></svg>
                 <div>
@@ -1887,7 +2222,7 @@
               </div>
               <span id="badgeIgState" class="tab-badge">Verified</span>
             </div>
-            <div style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
+            <div class="connected-channel-row" style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
               <div style="display: flex; align-items: center; gap: 12px;">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="#0A66C2"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
                 <div>
@@ -1897,7 +2232,7 @@
               </div>
               <span id="badgeLiState" class="tab-badge" style="background: rgba(10, 102, 194, 0.14); color: #0A66C2;">OAuth Live</span>
             </div>
-            <div style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
+            <div class="connected-channel-row" style="background: var(--surface-raised); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-panel); display: flex; justify-content: space-between; align-items: center;">
               <div style="display: flex; align-items: center; gap: 12px;">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="#26A5E4"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.562 8.161-1.97 9.281c-.146.658-.537.818-1.084.508l-3-2.211-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.121l-6.871 4.326-2.962-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.538-.194 1.006.131.833.942z"/></svg>
                 <div>
@@ -1921,7 +2256,7 @@
           <h2>Autonomous Workflow Engine</h2>
           <p>Real-time execution pipeline with dimensional node telemetry from Google Sheets to Meta Graph API</p>
         </div>
-        <div style="display: flex; gap: 10px; align-items: center;">
+        <div class="studio-canvas-actions" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
           <button class="btn-spatial btn-cyan-3d" id="btnStudioTriggerTg" onclick="sendToTelegramForApproval()">
             <span id="spinStudioTg" class="spinner-spatial" style="display: none;"></span>
             Send to Telegram
@@ -1933,166 +2268,25 @@
         </div>
       </div>
 
-      <!-- 7 Dimensional Spatial Nodes Board (Collapsible to keep Studio clean) -->
-      <details class="spatial-collapse">
-        <summary>7-Step Pipeline Telemetry (Google Sheets → AI → Telegram → Publish)</summary>
-        <div class="spatial-collapse-body" style="padding: 12px;">
-          <div class="spatial-workflow-board" style="margin-bottom: 0;">
-        <div class="workflow-nodes-track" id="studioNodesTrack">
-          <!-- Node 1: Google Sheets -->
-          <div class="node-card-3d node-done" id="node1">
-            <div class="node-header-row">
-              <div class="node-title-group">
-                <span class="node-icon"></span>
-                <span class="node-title">Google Sheets</span>
-              </div>
-              <span class="node-num-tag">01</span>
-            </div>
-            <div class="node-role-type">Content Source</div>
-            <div class="node-desc" id="node1Desc">Fetching live calendar sync via CSV export</div>
-            <div class="node-status-foot" style="color: var(--success);">
-              <span>Source Status</span>
-              <span>Active</span>
-            </div>
-          </div>
-
-          <div class="node-connector-arm"><div class="connector-wire"></div><div class="connector-dot">→</div></div>
-
-          <!-- Node 2: Content Ingestion -->
-          <div class="node-card-3d node-done" id="node2">
-            <div class="node-header-row">
-              <div class="node-title-group">
-                <span class="node-icon"></span>
-                <span class="node-title">Ingestion Engine</span>
-              </div>
-              <span class="node-num-tag">02</span>
-            </div>
-            <div class="node-role-type">Date & Topic Filter</div>
-            <div class="node-desc" id="node2Desc">Matching date against scheduled calendar queue</div>
-            <div class="node-status-foot" style="color: var(--success);">
-              <span>Queue Status</span>
-              <span id="node2Status">Matched</span>
-            </div>
-          </div>
-
-          <div class="node-connector-arm"><div class="connector-wire"></div><div class="connector-dot">→</div></div>
-
-          <!-- Node 3: AI Caption Generation -->
-          <div class="node-card-3d" id="node3">
-            <div class="node-header-row">
-              <div class="node-title-group">
-                <span class="node-icon"></span>
-                <span class="node-title">OpenRouter / AI</span>
-              </div>
-              <span class="node-num-tag">03</span>
-            </div>
-            <div class="node-role-type">A/B Copywriting</div>
-            <div class="node-desc" id="node3Desc">Synthesizing Option A & Option B under Rule Book</div>
-            <div class="node-status-foot" style="color: var(--lavender);">
-              <span>LLM Status</span>
-              <span id="node3Status">Ready</span>
-            </div>
-          </div>
-
-          <div class="node-connector-arm"><div class="connector-wire"></div><div class="connector-dot">→</div></div>
-
-          <!-- Node 4: Image & Media Prep -->
-          <div class="node-card-3d" id="node4">
-            <div class="node-header-row">
-              <div class="node-title-group">
-                <span class="node-icon"></span>
-                <span class="node-title">Media & SEO</span>
-              </div>
-              <span class="node-num-tag">04</span>
-            </div>
-            <div class="node-role-type">Drive & Alt-Text</div>
-            <div class="node-desc" id="node4Desc">Direct Drive resolver & Meta SEO Alt-Text generator</div>
-            <div class="node-status-foot" style="color: var(--electric-cyan);">
-              <span>Asset Status</span>
-              <span id="node4Status">Attached</span>
-            </div>
-          </div>
-
-          <div class="node-connector-arm"><div class="connector-wire"></div><div class="connector-dot">→</div></div>
-
-          <!-- Node 5: Human Approval -->
-          <div class="node-card-3d" id="node5">
-            <div class="node-header-row">
-              <div class="node-title-group">
-                <span class="node-icon"></span>
-                <span class="node-title">Human Review</span>
-              </div>
-              <span class="node-num-tag">05</span>
-            </div>
-            <div class="node-role-type">Telegram Approval</div>
-            <div class="node-desc" id="node5Desc">Interactive inline cards: Approve A, B or Reject</div>
-            <div class="node-status-foot" style="color: var(--warning);">
-              <span>Review Status</span>
-              <span id="node5Status">Pending</span>
-            </div>
-          </div>
-
-          <div class="node-connector-arm"><div class="connector-wire"></div><div class="connector-dot">→</div></div>
-
-          <!-- Node 6: Scheduler -->
-          <div class="node-card-3d" id="node6">
-            <div class="node-header-row">
-              <div class="node-title-group">
-                <span class="node-icon">⏰</span>
-                <span class="node-title">APScheduler</span>
-              </div>
-              <span class="node-num-tag">06</span>
-            </div>
-            <div class="node-role-type">Background Cron</div>
-            <div class="node-desc" id="node6Desc">Daily cron active at 09:00 AM IST in background daemon</div>
-            <div class="node-status-foot" style="color: var(--primary-violet);">
-              <span>Cron Status</span>
-              <span id="node6Status">Arm Ready</span>
-            </div>
-          </div>
-
-          <div class="node-connector-arm"><div class="connector-wire"></div><div class="connector-dot">→</div></div>
-
-          <!-- Node 7: Publishing -->
-          <div class="node-card-3d" id="node7">
-            <div class="node-header-row">
-              <div class="node-title-group">
-                <span class="node-icon"></span>
-                <span class="node-title">Meta Publisher</span>
-              </div>
-              <span class="node-num-tag">07</span>
-            </div>
-            <div class="node-role-type">Destinations</div>
-            <div class="node-desc" id="node7Desc">Facebook Page & Instagram Container flow publisher</div>
-            <div class="node-status-foot" style="color: var(--success);">
-              <span>Publish Status</span>
-              <span id="node7Status">Idle</span>
-            </div>
-          </div>
-        </div>
-      </div>
-        </div>
-      </details>
-
       <!-- Studio Controls & Execution Feed -->
       <div class="studio-control-split">
         <!-- Live Staged Card -->
         <div class="spatial-panel">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+          <div class="studio-staged-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
             <h4 style="font-size: 0.96rem; font-weight: 800;">Staged Post & Schedule</h4>
-            <div style="display: flex; align-items: center; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 700;">QUEUE DATE:</span>
-              <input type="date" id="studioDateSelect" class="spatial-input" style="padding: 4px 10px; width: auto; font-size: 0.78rem;" onchange="onDateSelectionChanged(this.value)">
+              <input type="date" id="studioDateSelect" class="spatial-input" style="padding: 4px 10px; width: auto; max-width: 100%; font-size: 0.78rem;" onchange="onDateSelectionChanged(this.value)">
             </div>
           </div>
 
           <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 18px; margin-bottom: 16px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 4px;">
               <div style="font-size: 0.74rem; color: var(--gold-accent); font-weight: 700;">TOPIC HEADER</div>
               <span id="studioTimeBadge" class="tab-badge" style="background: rgba(198, 170, 117, 0.22); color: var(--gold-accent); font-weight: 800; font-size: 0.75rem;">--:-- IST</span>
             </div>
-            <h3 id="studioTopicHeader" style="font-size: 1.15rem; font-weight: 800; color: var(--text-primary); margin-bottom: 12px;">No topic loaded</h3>
-            <div style="display: flex; gap: 10px; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 12px;">
+            <h3 id="studioTopicHeader" style="font-size: 1.15rem; font-weight: 800; color: var(--text-primary); margin-bottom: 12px; overflow-wrap: anywhere;">No topic loaded</h3>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 12px;">
               <span>Channels: <b id="studioChannels" style="color: var(--text-primary);">Facebook, Instagram</b></span>
               <span>•</span>
               <span id="studioMediaLabel">Image: Attached</span>
@@ -2105,8 +2299,17 @@
             </div>
           </div>
 
+          <!-- Active Media Profile Switcher -->
+          <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 12px 14px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+            <div>
+              <div style="font-size: 0.72rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">Active Media Profile</div>
+              <div id="activeProfileLabel" style="font-size: 0.84rem; font-weight: 800; color: var(--text-primary); margin-top: 2px;">Loading...</div>
+            </div>
+            <div id="profileSwitchGroup" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+          </div>
+
           <!-- Channel Selection Checkboxes -->
-          <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 16px;">
+          <div style="display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 16px;">
             <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
               <input type="checkbox" id="chkStudioFb" checked style="accent-color: var(--primary-color);" onchange="persistStudioChannels()">
               <span>Facebook Page</span>
@@ -2123,7 +2326,7 @@
 
           <!-- Automation Engine Master Switch -->
           <div style="background: #ECE4D6; border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
-            <div style="display: flex; align-items: center; gap: 12px;">
+            <div class="studio-switch-row" style="display: flex; align-items: center; gap: 12px;">
               <label class="spatial-switch">
                 <input type="checkbox" id="masterAutomationSwitch" checked onchange="toggleMasterAutomation(this.checked)">
                 <span class="spatial-slider"></span>
@@ -2142,6 +2345,25 @@
               <button class="btn-spatial btn-glass-3d" style="padding: 6px 14px; font-size: 0.78rem;" onclick="executeStagedNow()">
                 Run Flow Now
               </button>
+            </div>
+          </div>
+
+          <!-- AI Image Generation ON / OFF Switch -->
+          <div style="background: #ECE4D6; border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 14px 18px; margin-top: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+            <div class="studio-switch-row" style="display: flex; align-items: center; gap: 12px;">
+              <label class="spatial-switch">
+                <input type="checkbox" id="imageGenerationSwitch" checked onchange="toggleImageGeneration(this.checked)">
+                <span class="spatial-slider"></span>
+              </label>
+              <div>
+                <div style="font-size: 0.88rem; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
+                  <span>AI Image Generation:</span>
+                  <span id="imageGenerationStatusText" style="color: var(--success);">ON</span>
+                </div>
+                <div id="imageGenerationDesc" style="font-size: 0.74rem; color: var(--text-muted);">
+                  Generates an AI image automatically when the sheet Media Link is missing
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -2230,6 +2452,15 @@
          TAB 7: FLOATING ANALYTICS
          ======================================================================== -->
     <section id="tab-analytics" class="spatial-view">
+      <!-- Active Analytics Profile Bar -->
+      <div class="spatial-panel" style="padding: 12px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <span style="font-size: 0.72rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Analytics For Profile:</span>
+          <span id="analyticsProfileName" class="tab-badge" style="background: rgba(38, 61, 50, 0.12); color: var(--primary-color); font-weight: 800; font-size: 0.8rem;">Loading...</span>
+        </div>
+        <div id="analyticsProfileSwitchGroup" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+      </div>
+
       <!-- Top Engagement Metrics Cards -->
       <div class="overview-hero-grid" style="margin-bottom: 24px;">
         <div class="metric-card-3d">
@@ -2249,12 +2480,12 @@
           <div class="metric-trend" id="metricCommentsBreakdown" style="color: var(--gold-accent);">FB: - | IG: - | LI: -</div>
         </div>
         <div class="metric-card-3d">
-          <div class="metric-icon-wrap" style="color: var(--primary-color);">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          <div class="metric-icon-wrap" style="color: var(--gold-accent);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
           </div>
-          <div class="metric-number" id="metricTotalEngagedPosts">-</div>
-          <div class="metric-label">Tracked Posts</div>
-          <div class="metric-trend">Meta & LinkedIn Live Sync</div>
+          <div class="metric-number" id="metricTotalViews">-</div>
+          <div class="metric-label">Total Views (FB + IG)</div>
+          <div class="metric-trend" id="metricViewsBreakdown" style="color: var(--gold-accent);">FB: - | IG: - (<span id="metricTotalEngagedPosts">0</span> posts)</div>
         </div>
         <div class="metric-card-3d">
           <div class="metric-icon-wrap" style="color: var(--success);">
@@ -2267,6 +2498,27 @@
           </button>
         </div>
       </div>
+
+      <!-- Scrollable Views, Likes & Comments Graph (Instagram & Facebook) -->
+      <div class="spatial-panel" style="margin-bottom: 24px;">
+        <div class="enterprise-chart-header">
+          <div>
+            <h3 style="font-size: 1.08rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.01em;">Post Engagement Breakdown</h3>
+            <p style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">Instagram & Facebook performance by date, time (IST), and topic</p>
+          </div>
+          <div class="enterprise-legend">
+            <span class="legend-item"><span class="legend-swatch" style="background: #3B6E8C;"></span>Views</span>
+            <span class="legend-item"><span class="legend-swatch" style="background: #263D32;"></span>Likes</span>
+            <span class="legend-item"><span class="legend-swatch" style="background: #B89658;"></span>Comments</span>
+          </div>
+        </div>
+        <div id="analyticsScrollChart">
+          <div style="text-align: center; padding: 36px; color: var(--text-muted); font-size: 0.84rem;">
+            Loading Instagram & Facebook chart...
+          </div>
+        </div>
+      </div>
+      <div id="chartFloatingTooltip" class="chart-floating-tooltip"></div>
 
       <!-- Channel Ratio & Performance (Collapsible for cleaner Analytics) -->
       <details class="spatial-collapse">
@@ -2400,6 +2652,29 @@
     </section>
 
     <!-- ========================================================================
+         TAB 7: INDEPENDENT SENTIMENT ANALYSIS SYSTEM
+         ======================================================================== -->
+    <section id="tab-sentiment" class="spatial-view">
+      <div class="spatial-panel" style="padding: 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+          <div>
+            <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--text-primary);">Sentiment &amp; Semantic Analysis</h3>
+            <p style="font-size: 0.76rem; color: var(--text-muted);">Independent sentiment analytics engine (separate DB &amp; pipeline)</p>
+          </div>
+          <a href="/sentiment" target="_blank" rel="noopener" class="btn-spatial btn-glass-3d" style="padding: 6px 14px; font-size: 0.78rem; text-decoration: none;">
+            Open Full Page
+          </a>
+        </div>
+        <iframe
+          id="sentimentFrame"
+          data-src="/sentiment"
+          title="Sentiment Analysis Dashboard"
+          style="width: 100%; height: 80vh; min-height: 620px; border: 1px solid var(--border-panel); border-radius: 14px; background: #faf8f4; display: block;">
+        </iframe>
+      </div>
+    </section>
+
+    <!-- ========================================================================
          TAB 8: SECURE VAULT & CONFIG
          ======================================================================== -->
     <section id="tab-vault" class="spatial-view">
@@ -2413,18 +2688,138 @@
         <div class="form-group-spatial">
           <label>AI Prompt Rule Book (AI Content Guardrails)</label>
           <textarea id="vaultRulebookInput" class="spatial-textarea" rows="6" placeholder="Loading rules..."></textarea>
-          <div style="margin-top: 8px; display: flex; gap: 8px;">
+          <div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px;">
             <button class="btn-spatial btn-glass-3d" style="font-size: 0.78rem;" onclick="saveRulebook()">Save Rules</button>
             <button class="btn-spatial btn-glass-3d" style="font-size: 0.78rem;" onclick="resetDefaultRulebook()">Reset Default</button>
           </div>
         </div>
 
-        <!-- Strict Protection Notice -->
-        <div style="margin-top: 24px; padding: 22px; border-radius: var(--radius-md); background: rgba(38, 61, 50, 0.05); border: 1px solid var(--border-panel); text-align: center;">
-          <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-bottom: 8px;">Server-Side Credential Protection</div>
-          <p style="font-size: 0.85rem; color: var(--text-muted); max-width: 600px; margin: 0 auto; line-height: 1.5;">
-            All sensitive credentials (Telegram bot token, Facebook/Instagram tokens, LinkedIn keys, and sheet URLs) are strictly protected in the server environment (<code>.env</code>) and completely hidden from the web interface for account security.
-          </p>
+        <!-- Write-Only Encrypted User Credentials -->
+        <div style="margin-top: 24px; padding: 20px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1px solid var(--border-panel);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--text-primary);">Encrypted Account Credentials &amp; Sheet</h4>
+              <div id="settingsProfileBadge" style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">Write-only protection: saved tokens are encrypted and never shown back in the UI.</div>
+            </div>
+            <span class="tab-badge" style="background:rgba(38,61,50,0.12); color:var(--primary-color); font-size:0.72rem; font-weight:800;">AES / Fernet Encrypted</span>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px; margin-top:12px; font-size:0.8rem;">
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Google Sheet URL</label>
+              <input type="text" id="credSheetUrl" class="spatial-input" placeholder="https://docs.google.com/spreadsheets/d/...">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Telegram Chat ID(s)</label>
+              <input type="text" id="credTgChatId" class="spatial-input" placeholder="e.g. -1005783737560">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Facebook Page ID</label>
+              <input type="text" id="credFbPageId" class="spatial-input" placeholder="Page ID">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Facebook Page Token <span id="statFbToken" style="color:var(--text-muted); font-weight:600;"></span></label>
+              <input type="password" id="credFbToken" class="spatial-input" autocomplete="new-password" placeholder="Leave blank to keep existing">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Instagram Account ID</label>
+              <input type="text" id="credIgId" class="spatial-input" placeholder="IG Business Account ID">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">LinkedIn Access Token <span id="statLiToken" style="color:var(--text-muted); font-weight:600;"></span></label>
+              <input type="password" id="credLiToken" class="spatial-input" autocomplete="new-password" placeholder="Leave blank to keep existing">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">LinkedIn Client ID</label>
+              <input type="text" id="credLiClientId" class="spatial-input" placeholder="Optional">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">LinkedIn Client Secret <span id="statLiSecret" style="color:var(--text-muted); font-weight:600;"></span></label>
+              <input type="password" id="credLiSecret" class="spatial-input" autocomplete="new-password" placeholder="Leave blank to keep existing">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">OpenAI API Key <span id="statOpenAiKey" style="color:var(--text-muted); font-weight:600;"></span></label>
+              <input type="password" id="credOpenAiKey" class="spatial-input" autocomplete="new-password" placeholder="Optional per-user key">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Caption AI Model</label>
+              <input type="text" id="credOpenAiModel" class="spatial-input" placeholder="e.g. gpt-6.1-sol">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Image AI Model</label>
+              <input type="text" id="credOpenAiImgModel" class="spatial-input" placeholder="e.g. gpt-image-2.6-sunburst">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Image Quality</label>
+              <select id="credOpenAiImgQuality" class="spatial-input">
+                <option value="">Default (global)</option>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+                <option value="auto">auto</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-top:14px; padding-top:12px; border-top:1px dashed var(--border-panel); display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <input type="password" id="credConfirmPassword" class="spatial-input" style="max-width:260px;" autocomplete="current-password" placeholder="Enter your login password to save">
+            <button type="button" class="btn-spatial btn-primary-3d" style="font-size:0.8rem;" onclick="saveUserCredentialsSecurely()">Save Encrypted Credentials</button>
+          </div>
+        </div>
+
+        <!-- Per-User Profile, Caption Rules & Image Style -->
+        <div style="margin-top: 20px; padding: 20px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1px solid var(--border-panel);">
+          <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--text-primary); margin-bottom: 10px;">Profile, Caption Voice &amp; Image Style Rules</h4>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; font-size:0.8rem;">
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Display Name</label>
+              <input type="text" id="profName" class="spatial-input">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Role / Title</label>
+              <input type="text" id="profRole" class="spatial-input">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Company / Brand</label>
+              <input type="text" id="profCompany" class="spatial-input">
+            </div>
+            <div>
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Skills (comma-separated)</label>
+              <input type="text" id="profSkills" class="spatial-input">
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="font-weight:700; display:block; margin-bottom:4px;">About / Domain Background</label>
+              <textarea id="profAbout" class="spatial-textarea" rows="2"></textarea>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Caption Voice Guidance</label>
+              <textarea id="profCaptionGuidance" class="spatial-textarea" rows="2"></textarea>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="font-weight:700; display:block; margin-bottom:4px;">Image Style Guidance</label>
+              <textarea id="profImageGuidance" class="spatial-textarea" rows="2"></textarea>
+            </div>
+          </div>
+          <div style="margin-top:10px;">
+            <button type="button" class="btn-spatial btn-glass-3d" style="font-size:0.8rem;" onclick="saveUserProfileRules()">Save Profile &amp; AI Rules</button>
+          </div>
+        </div>
+
+        <!-- Admin-Only: Add New User -->
+        <div id="adminAddUserPanel" style="display:none; margin-top: 20px; padding: 20px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1px solid var(--border-panel);">
+          <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--text-primary); margin-bottom: 10px;">Admin: Add New User Account</h4>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; font-size:0.8rem;">
+            <input type="text" id="newUserUsername" class="spatial-input" placeholder="Username (e.g. user6)">
+            <input type="text" id="newUserName" class="spatial-input" placeholder="Full Name">
+            <input type="password" id="newUserPassword" class="spatial-input" autocomplete="new-password" placeholder="Password (min 8 chars)">
+            <button type="button" class="btn-spatial btn-primary-3d" style="font-size:0.8rem;" onclick="adminCreateNewUser()">Create User</button>
+          </div>
+        </div>
+
+        <!-- Recent Security Audit Log -->
+        <div style="margin-top: 20px; padding: 16px; border-radius: var(--radius-md); background: rgba(38, 61, 50, 0.04); border: 1px solid var(--border-panel);">
+          <div style="font-size: 0.8rem; font-weight: 800; color: var(--text-primary); margin-bottom: 6px;">Security Audit Trail</div>
+          <div id="settingsAuditList" style="font-size: 0.74rem; color: var(--text-muted); max-height: 150px; overflow-y: auto;">Loading...</div>
         </div>
       </div>
     </section>
@@ -2524,32 +2919,128 @@
       setTimeout(() => toast.remove(), 4000);
     }
 
-    // Spatial Tab Switcher with Persistence
+    // Spatial Tab Switcher with 3D Tile Fall-and-Turn -> Assemble Animation
+    let _tabTransitionTimer = null;
+    let _tabCleanupTimer = null;
+
+    function _collectViewTiles(viewEl) {
+      if (!viewEl) return [];
+      const selector = [
+        '.metric-card-3d',
+        '.spatial-panel',
+        '.studio-canvas-header',
+        '.studio-control-split > *',
+        '.overview-hero-grid > *',
+        '.bento-card',
+        '.spatial-card',
+        '.approval-card',
+        '.analytics-card',
+        '.table-panel',
+        '.vault-card',
+        '.sentiment-wrapper'
+      ].join(',');
+      const found = Array.from(viewEl.querySelectorAll(selector));
+      // Keep only outermost matched tiles so nested panels don't double-animate
+      const tiles = found.filter(el => !found.some(other => other !== el && other.contains(el)));
+      return tiles.length ? tiles : Array.from(viewEl.children);
+    }
+
+    function _clearTileAnimClasses(viewEl) {
+      if (!viewEl) return;
+      viewEl.classList.remove('tile-leaving');
+      viewEl.querySelectorAll('.tile-fall, .tile-assemble').forEach(el => {
+        el.classList.remove('tile-fall', 'tile-assemble');
+        el.style.removeProperty('--tile-delay');
+        el.style.removeProperty('--tile-dir');
+      });
+    }
+
+    function _applyTileAnimation(viewEl, mode) {
+      const tiles = _collectViewTiles(viewEl);
+      tiles.forEach((tile, i) => {
+        const dir = (i % 2 === 0) ? 1 : -1;
+        const stepMs = mode === 'fall' ? 28 : 42;
+        tile.style.setProperty('--tile-delay', `${Math.min(i * stepMs, 260)}ms`);
+        tile.style.setProperty('--tile-dir', String(dir));
+        tile.classList.remove('tile-fall', 'tile-assemble');
+        // Force reflow so rapid tab switches replay cleanly
+        void tile.offsetWidth;
+        tile.classList.add(mode === 'fall' ? 'tile-fall' : 'tile-assemble');
+      });
+    }
+
+    function _loadTabData(tabId) {
+      if (tabId === 'calendar') loadCalendar();
+      if (tabId === 'approvals') loadApprovals();
+      if (tabId === 'vault') { loadUserSettings(); loadRulebook(); loadCredentials(); }
+      if (tabId === 'analytics') { loadSocialAnalytics(); loadLeadMagnetData(); }
+      if (tabId === 'sentiment') {
+        const frame = document.getElementById('sentimentFrame');
+        if (frame && !frame.getAttribute('src')) {
+          frame.setAttribute('src', frame.getAttribute('data-src'));
+        }
+      }
+    }
+
     function switchSpatialTab(tabId, el) {
       if (tabId === 'editor' || tabId === 'media') tabId = 'overview';
-      document.querySelectorAll('.tab-item').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.spatial-view').forEach(v => v.classList.remove('active'));
 
+      if (_tabTransitionTimer) { clearTimeout(_tabTransitionTimer); _tabTransitionTimer = null; }
+      if (_tabCleanupTimer) { clearTimeout(_tabCleanupTimer); _tabCleanupTimer = null; }
+
+      document.querySelectorAll('.tab-item').forEach(b => b.classList.remove('active'));
       if (!el) {
-        // Find tab element matching this tabId
         const btns = Array.from(document.querySelectorAll('.tab-item'));
-        const tabMap = ['overview', 'studio', 'calendar', 'approvals', 'analytics', 'vault'];
+        const tabMap = ['overview', 'studio', 'calendar', 'approvals', 'analytics', 'sentiment', 'vault'];
         const idx = tabMap.indexOf(tabId);
         if (idx !== -1 && btns[idx]) el = btns[idx];
       }
-
       if (el) el.classList.add('active');
+
       const target = document.getElementById('tab-' + tabId);
-      if (target) target.classList.add('active');
+      const current = document.querySelector('.spatial-view.active');
+      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      try {
-        localStorage.setItem('activeSpatialTab', tabId);
-      } catch (e) {}
+      // Clear stale leaving state from any prior fast click
+      document.querySelectorAll('.spatial-view.tile-leaving').forEach(v => {
+        if (v !== current) _clearTileAnimClasses(v);
+      });
 
-      if (tabId === 'calendar') loadCalendar();
-      if (tabId === 'approvals') loadApprovals();
-      if (tabId === 'analytics') { loadSocialAnalytics(); loadLeadMagnetData(); }
-      if (tabId === 'vault') { loadRulebook(); loadCredentials(); }
+      try { localStorage.setItem('activeSpatialTab', tabId); } catch (e) {}
+
+      // If no current view (initial load), same tab, or reduced motion -> activate & assemble immediately
+      if (!current || current === target || reduceMotion) {
+        document.querySelectorAll('.spatial-view').forEach(v => {
+          v.classList.remove('active');
+          _clearTileAnimClasses(v);
+        });
+        if (target) {
+          target.classList.add('active');
+          if (!reduceMotion && current !== target) {
+            _applyTileAnimation(target, 'assemble');
+            _tabCleanupTimer = setTimeout(() => _clearTileAnimClasses(target), 860);
+          }
+        }
+        _loadTabData(tabId);
+        return;
+      }
+
+      // Phase 1: Fall & turn all tiles on the leaving tab
+      current.classList.remove('active');
+      current.classList.add('tile-leaving');
+      _applyTileAnimation(current, 'fall');
+      _loadTabData(tabId);
+
+      // Phase 2: Hide old tab and assemble all tiles on the new tab
+      _tabTransitionTimer = setTimeout(() => {
+        _clearTileAnimClasses(current);
+        if (target) {
+          target.classList.add('active');
+          _applyTileAnimation(target, 'assemble');
+          _tabCleanupTimer = setTimeout(() => _clearTileAnimClasses(target), 900);
+        }
+        _tabTransitionTimer = null;
+      }, 360);
     }
 
     // Auth & Status Check
@@ -2680,57 +3171,48 @@
       showToast('Logged out safely. Workspace locked.');
     }
 
+    function setChannelCardState(dotEl, nameId, badgeId, isConnected, activeName, activeBadgeText) {
+      const nameEl = document.getElementById(nameId);
+      const badgeEl = document.getElementById(badgeId);
+      if (isConnected) {
+        if (dotEl) dotEl.className = 'status-dot active';
+        if (nameEl) nameEl.textContent = activeName;
+        if (badgeEl) {
+          badgeEl.textContent = activeBadgeText || 'Active';
+          badgeEl.style.background = 'rgba(63, 112, 77, 0.16)';
+          badgeEl.style.color = 'var(--success)';
+        }
+      } else {
+        if (dotEl) dotEl.className = 'status-dot error';
+        if (nameEl) nameEl.textContent = 'Not configured / Offline';
+        if (badgeEl) {
+          badgeEl.textContent = 'Offline';
+          badgeEl.style.background = 'rgba(181, 68, 68, 0.14)';
+          badgeEl.style.color = 'var(--danger)';
+        }
+      }
+    }
+
     // Verify Platform Connections
     async function checkConnection() {
+      ['statusFbName', 'statusIgName', 'statusLiName', 'statusTgName'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = 'Checking...';
+      });
       try {
         const res = await fetch('/api/check-connection');
+        if (!res.ok) return;
         const data = await res.json();
-        
+
         const dotFb = document.getElementById('dotFb');
         const dotIg = document.getElementById('dotIg');
         const dotLi = document.getElementById('dotLi');
         const dotTg = document.getElementById('dotTg');
 
-        if (data.facebook && data.facebook.connected) {
-          dotFb.className = 'status-dot active';
-          document.getElementById('statusFbName').textContent = data.facebook.page_name || 'Active';
-          document.getElementById('badgeFbState').textContent = 'Live';
-        } else {
-          dotFb.className = 'status-dot error';
-          document.getElementById('badgeFbState').textContent = 'Offline';
-        }
-
-        if (data.instagram && data.instagram.connected) {
-          dotIg.className = 'status-dot active';
-          document.getElementById('statusIgName').textContent = `@${data.instagram.username || 'Active'}`;
-          document.getElementById('badgeIgState').textContent = 'Live';
-        } else {
-          dotIg.className = 'status-dot error';
-          document.getElementById('badgeIgState').textContent = 'Offline';
-        }
-
-        if (dotLi) {
-          if (data.linkedin && data.linkedin.connected) {
-            dotLi.className = 'status-dot active';
-            const liNameEl = document.getElementById('statusLiName');
-            if (liNameEl) liNameEl.textContent = data.linkedin.name || 'Connected';
-            const liBadge = document.getElementById('badgeLiState');
-            if (liBadge) liBadge.textContent = 'Live';
-          } else {
-            dotLi.className = 'status-dot error';
-            const liBadge = document.getElementById('badgeLiState');
-            if (liBadge) liBadge.textContent = 'Offline';
-          }
-        }
-
-        if (data.telegram && data.telegram.connected) {
-          dotTg.className = 'status-dot active';
-          document.getElementById('statusTgName').textContent = `@${data.telegram.bot_username || 'Xzsgdbot'}`;
-          document.getElementById('badgeTgState').textContent = 'Instant';
-        } else {
-          dotTg.className = 'status-dot error';
-          document.getElementById('badgeTgState').textContent = 'Offline';
-        }
+        setChannelCardState(dotFb, 'statusFbName', 'badgeFbState', !!(data.facebook && data.facebook.connected), (data.facebook && data.facebook.page_name) || 'Active', 'Active');
+        setChannelCardState(dotIg, 'statusIgName', 'badgeIgState', !!(data.instagram && data.instagram.connected), `@${(data.instagram && data.instagram.username) || 'Active'}`, 'Active');
+        setChannelCardState(dotLi, 'statusLiName', 'badgeLiState', !!(data.linkedin && data.linkedin.connected), (data.linkedin && data.linkedin.name) || 'Connected', 'Active');
+        setChannelCardState(dotTg, 'statusTgName', 'badgeTgState', !!(data.telegram && data.telegram.connected), `@${(data.telegram && data.telegram.bot_username) || 'Xzsgdbot'}`, 'Active');
       } catch (err) {
         console.error('Connection check error:', err);
       }
@@ -2765,6 +3247,17 @@
 
           const autoEnabled = data.automation_enabled !== false;
           syncAutomationUI(autoEnabled);
+
+          const imgGenEnabled = data.image_generation_enabled !== false;
+          syncImageGenerationUI(imgGenEnabled);
+
+          if (data.enabled_channels) {
+            syncChannelCheckboxes(data.enabled_channels);
+          }
+
+          if (data.profiles) {
+            renderProfileSwitcher(data.profiles, data.active_profile);
+          }
 
           if (document.getElementById('studioDateSelect')) {
             document.getElementById('studioDateSelect').value = (data.today_item && data.today_item.scheduled_date) || data.selected_date || data.today_date;
@@ -2818,24 +3311,16 @@
         mediaBadge.textContent = item.media_link ? 'Media: Image' : 'Media: Text Only';
         document.getElementById('studioChannels').textContent = item.platform;
         document.getElementById('studioMediaLabel').textContent = item.media_link ? 'Image: Attached IMG' : 'No Media';
-        
-        // Populate node telemetry
-        document.getElementById('node2Desc').textContent = `Matched topic: ${item.topic} (${timeBadgeText})`;
-        document.getElementById('node2Status').textContent = `${item.scheduled_date || selectedDate}`;
-
-        if (item.media_link) {
-          document.getElementById('node4Status').textContent = 'Attached IMG';
-          document.getElementById('node4Desc').textContent = 'Direct Google Drive link resolved';
-        } else {
-          document.getElementById('node4Status').textContent = 'None';
-          document.getElementById('node4Desc').textContent = 'Text-only distribution';
-        }
       } else {
         if (studioTimeBadge) studioTimeBadge.textContent = 'None';
         if (overviewTimeBadge) overviewTimeBadge.textContent = 'None';
         dateBadge.textContent = selectedDate;
-        topicEl.textContent = `No post scheduled for ${selectedDate}`;
-        studioTopic.textContent = `No post scheduled for ${selectedDate}`;
+        topicEl.textContent = `No topic scheduled on ${selectedDate}`;
+        studioTopic.textContent = `No topic scheduled on ${selectedDate}`;
+        if (chanBadge) chanBadge.textContent = 'Channels: None';
+        if (mediaBadge) mediaBadge.textContent = 'Media: None';
+        if (document.getElementById('studioChannels')) document.getElementById('studioChannels').textContent = 'None';
+        if (document.getElementById('studioMediaLabel')) document.getElementById('studioMediaLabel').textContent = 'No Media';
       }
 
       // Render all scheduled posts for this date in both Overview and Studio
@@ -3001,13 +3486,19 @@
 
           container.innerHTML = data.approvals.map(req => {
             const isPending = req.status === 'PENDING';
+            const isMutedStatus = req.status === 'SUPERSEDED' || req.status === 'REJECTED';
+            const badgeBg = isPending ? 'rgba(198, 138, 53, 0.18)' : (isMutedStatus ? 'rgba(140, 132, 120, 0.18)' : 'rgba(63, 112, 77, 0.18)');
+            const badgeColor = isPending ? 'var(--warning)' : (isMutedStatus ? 'var(--text-muted)' : 'var(--success)');
             return `
               <div class="approval-card-3d">
                 <div>
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <span class="tab-badge" style="background: ${isPending ? 'rgba(198, 138, 53, 0.18)' : 'rgba(63, 112, 77, 0.18)'}; color: ${isPending ? 'var(--warning)' : 'var(--success)'};">
-                      ${req.status}
-                    </span>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                      <span class="tab-badge" style="background: ${badgeBg}; color: ${badgeColor};">
+                        ${req.status}
+                      </span>
+                      ${(req.profile_label || req.profile_id) ? `<span class="tab-badge" style="background: rgba(38, 61, 50, 0.12); color: var(--primary-color); font-size: 0.68rem;">${escapeHtml(req.profile_label || req.profile_id)}</span>` : ''}
+                    </div>
                     <span style="font-size: 0.72rem; color: var(--text-muted);">${req.created_at || ''}</span>
                   </div>
                   <h4 style="font-size: 1.05rem; font-weight: 800; color: var(--text-primary); margin-bottom: 10px;">${escapeHtml(req.topic)}</h4>
@@ -3018,12 +3509,15 @@
                 </div>
 
                 ${isPending ? `
-                  <div style="display: flex; gap: 8px;">
+                  <div style="display: flex; flex-wrap: wrap; gap: 8px;">
                     <button class="btn-spatial btn-primary-3d" style="flex: 1; justify-content: center;" onclick="handleApprovalAction('${req.req_id}', 'approve_a')">
                       Approve A
                     </button>
                     <button class="btn-spatial btn-cyan-3d" style="flex: 1; justify-content: center;" onclick="handleApprovalAction('${req.req_id}', 'approve_b')">
                       Approve B
+                    </button>
+                    <button class="btn-spatial btn-glass-3d" style="padding: 8px 12px;" onclick="handleApprovalAction('${req.req_id}', 'regenerate')">
+                      🔄 Regenerate
                     </button>
                     <button class="btn-spatial btn-danger-3d" style="padding: 8px 12px;" onclick="handleApprovalAction('${req.req_id}', 'reject')">
                       Reject
@@ -3070,19 +3564,13 @@
         if (data.logs && data.logs.length > 0) {
           document.getElementById('metricTotalPublished').textContent = data.logs.filter(l => l.success).length;
 
-          // Update Studio Nodes with latest run
-          const latest = data.logs[0];
-          if (latest) {
-            document.getElementById('node3Desc').textContent = latest.caption ? latest.caption.slice(0, 75) + '...' : 'Generated A/B options';
-            document.getElementById('node3Status').textContent = 'Synthesized';
-            document.getElementById('node7Desc').textContent = latest.message;
-            document.getElementById('node7Status').textContent = latest.success ? 'Published Live' : 'Pending';
-          }
-
           container.innerHTML = data.logs.map(log => `
             <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-left: 3px solid ${log.success ? 'var(--success)' : 'var(--danger)'}; border-radius: var(--radius-sm); padding: 12px;">
-              <div style="display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px;">
-                <b>${escapeHtml(log.topic)}</b>
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px;">
+                <div>
+                  <b>${escapeHtml(log.topic)}</b>
+                  ${(log.profile_label || log.profile_id) ? `<span class="tab-badge" style="background: rgba(38, 61, 50, 0.12); color: var(--primary-color); font-size: 0.65rem; margin-left: 6px;">${escapeHtml(log.profile_label || log.profile_id)}</span>` : ''}
+                </div>
                 <span>${log.timestamp}</span>
               </div>
               <div style="font-size: 0.8rem; color: var(--text-primary);">${escapeHtml(log.message)}</div>
@@ -3395,6 +3883,43 @@
       }
     }
 
+    function syncImageGenerationUI(isEnabled) {
+      const sw = document.getElementById('imageGenerationSwitch');
+      if (sw) sw.checked = isEnabled;
+
+      const txt = document.getElementById('imageGenerationStatusText');
+      if (txt) {
+        txt.textContent = isEnabled ? 'ON' : 'OFF';
+        txt.style.color = isEnabled ? 'var(--success)' : 'var(--danger)';
+      }
+
+      const desc = document.getElementById('imageGenerationDesc');
+      if (desc) {
+        desc.textContent = isEnabled
+          ? 'Generates an AI image automatically when the sheet Media Link is missing'
+          : 'AI image generation is OFF — posts without a Media Link will publish without generating an image';
+      }
+    }
+
+    async function toggleImageGeneration(newVal) {
+      try {
+        const res = await fetch('/api/automation/toggle-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: newVal })
+        });
+        const data = await res.json();
+        if (data.success) {
+          syncImageGenerationUI(data.image_generation_enabled);
+          showToast(data.message, data.image_generation_enabled);
+        } else {
+          showToast(data.error || 'Failed to toggle AI image generation', false);
+        }
+      } catch (err) {
+        showToast('Error toggling AI image generation: ' + err.message, false);
+      }
+    }
+
     async function toggleItemAutomation(itemId, newEnabled) {
       try {
         const res = await fetch('/api/automation/toggle-item', {
@@ -3541,6 +4066,149 @@
         }
       });
       renderFilteredAnalyticsFeed();
+      renderAnalyticsScrollChart();
+    }
+
+    function showChartTooltip(e, el) {
+      const tip = document.getElementById('chartFloatingTooltip');
+      if (!tip || !el) return;
+      const d = el.dataset;
+      tip.innerHTML = `
+        <div style="font-weight:700;color:#C6AA75;margin-bottom:4px;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(d.platform)} · ${escapeHtml(d.datetime)} IST</div>
+        <div style="font-weight:600;margin-bottom:8px;color:#FFFCF5;">${escapeHtml(d.topic)}</div>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:3px 14px;border-top:1px solid rgba(255,255,255,0.12);padding-top:6px;font-family:'JetBrains Mono',monospace;font-size:0.72rem;">
+          <span style="color:#A3B8C8;">Views</span><span style="font-weight:700;">${Number(d.views).toLocaleString()}</span>
+          <span style="color:#A8C6B5;">Likes</span><span style="font-weight:700;">${Number(d.likes).toLocaleString()}</span>
+          <span style="color:#DFC48C;">Comments</span><span style="font-weight:700;">${Number(d.comments).toLocaleString()}</span>
+        </div>
+      `;
+      tip.style.display = 'block';
+      moveChartTooltip(e);
+    }
+
+    function moveChartTooltip(e) {
+      const tip = document.getElementById('chartFloatingTooltip');
+      if (!tip || tip.style.display === 'none') return;
+      const clientX = (e && typeof e.clientX === 'number') ? e.clientX : (window.innerWidth / 2);
+      const clientY = (e && typeof e.clientY === 'number') ? e.clientY : 160;
+      const x = Math.max(12, Math.min(window.innerWidth - tip.offsetWidth - 12, clientX + 12));
+      const y = Math.max(12, Math.min(window.innerHeight - tip.offsetHeight - 12, clientY - tip.offsetHeight - 12));
+      tip.style.left = x + 'px';
+      tip.style.top = y + 'px';
+    }
+
+    function hideChartTooltip() {
+      const tip = document.getElementById('chartFloatingTooltip');
+      if (tip) tip.style.display = 'none';
+    }
+
+    document.addEventListener('click', function(ev) {
+      if (!ev.target.closest || !ev.target.closest('.chart-post-col')) {
+        hideChartTooltip();
+      }
+    });
+
+    function renderAnalyticsScrollChart() {
+      const container = document.getElementById('analyticsScrollChart');
+      if (!container) return;
+
+      const targetPosts = cachedAnalyticsPosts.filter(p => {
+        if (currentAnalyticsFilter === 'instagram') return p.platform === 'instagram';
+        if (currentAnalyticsFilter === 'facebook') return p.platform === 'facebook';
+        return p.platform === 'instagram' || p.platform === 'facebook';
+      });
+
+      if (targetPosts.length === 0) {
+        container.innerHTML = '<div style="text-align: center; padding: 36px; color: var(--text-muted); font-size: 0.84rem;">No Instagram or Facebook posts available for chart.</div>';
+        return;
+      }
+
+      const maxViews = Math.max(1, ...targetPosts.map(p => p.views || 0));
+      const maxLikes = Math.max(1, ...targetPosts.map(p => p.likes || 0));
+      const maxComments = Math.max(1, ...targetPosts.map(p => p.comments || 0));
+
+      const colsHtml = targetPosts.map(post => {
+        const views = post.views || 0;
+        const likes = post.likes || 0;
+        const comments = post.comments || 0;
+        const vH = views > 0 ? Math.max(6, Math.round((views / maxViews) * 164)) : 2;
+        const lH = likes > 0 ? Math.max(6, Math.round((likes / maxLikes) * 164)) : 2;
+        const cH = comments > 0 ? Math.max(6, Math.round((comments / maxComments) * 164)) : 2;
+
+        const isFb = post.platform === 'facebook';
+        const dotColor = isFb ? '#1877F2' : '#DD2A7B';
+
+        let dateTimeStr = 'Recent';
+        if (post.created_time) {
+          const dt = new Date(post.created_time);
+          const dPart = dt.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
+          const tPart = dt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true });
+          dateTimeStr = `${dPart}, ${tPart}`;
+        }
+
+        const firstLine = (post.message || 'Untitled Post').split('\n')[0].trim();
+        const topicShort = escapeHtml(firstLine.slice(0, 26) + (firstLine.length > 26 ? '...' : ''));
+
+        return `
+          <div class="chart-post-col"
+               data-platform="${isFb ? 'Facebook' : 'Instagram'}"
+               data-datetime="${escapeHtml(dateTimeStr)}"
+               data-topic="${escapeHtml(firstLine.slice(0, 90))}"
+               data-views="${views}"
+               data-likes="${likes}"
+               data-comments="${comments}"
+               onmouseenter="showChartTooltip(event, this)"
+               onmousemove="moveChartTooltip(event)"
+               onmouseleave="hideChartTooltip()"
+               onclick="event.stopPropagation(); showChartTooltip(event, this)">
+            <div class="chart-bars-group">
+              <div class="chart-vbar-wrap">
+                <span class="chart-vbar-val">${views}</span>
+                <div class="chart-vbar views" style="height: ${vH}px;"></div>
+              </div>
+              <div class="chart-vbar-wrap">
+                <span class="chart-vbar-val">${likes}</span>
+                <div class="chart-vbar likes" style="height: ${lH}px;"></div>
+              </div>
+              <div class="chart-vbar-wrap">
+                <span class="chart-vbar-val">${comments}</span>
+                <div class="chart-vbar comments" style="height: ${cH}px;"></div>
+              </div>
+            </div>
+            <div class="chart-post-meta">
+              <div class="chart-post-date">
+                <span class="chart-plat-dot" style="background: ${dotColor};"></span>
+                <span>${escapeHtml(dateTimeStr)}</span>
+              </div>
+              <div class="chart-post-label">${topicShort}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="enterprise-chart-frame">
+          <div class="chart-y-axis">
+            <span class="chart-y-tick">100%</span>
+            <span class="chart-y-tick">75%</span>
+            <span class="chart-y-tick">50%</span>
+            <span class="chart-y-tick">25%</span>
+            <span class="chart-y-tick">0%</span>
+          </div>
+          <div class="analytics-chart-scroll">
+            <div class="analytics-chart-track">
+              <div class="chart-plot-grid">
+                <div class="chart-grid-line"></div>
+                <div class="chart-grid-line"></div>
+                <div class="chart-grid-line"></div>
+                <div class="chart-grid-line"></div>
+                <div class="chart-grid-line baseline"></div>
+              </div>
+              ${colsHtml}
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     function renderFilteredAnalyticsFeed() {
@@ -3615,10 +4283,11 @@
               ` : ''}
 
               <div style="flex: 1;">
-                <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
+                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px;">
                   <span class="tab-badge" style="background: rgba(38, 61, 50, 0.1); color: ${badgeColor}; font-weight: 700;">
                     ${platformIcon}
                   </span>
+                  ${(post.profile_label || post.profile_id) ? `<span class="tab-badge" style="background: rgba(38, 61, 50, 0.12); color: var(--primary-color); font-size: 0.68rem; font-weight: 700;">${escapeHtml(post.profile_label || post.profile_id)}</span>` : ''}
                   <span style="font-size: 0.72rem; color: var(--text-dim);">${formattedTime}</span>
                 </div>
 
@@ -3633,6 +4302,11 @@
                       LinkedIn Live Post Tracked
                     </span>
                   ` : `
+                    ${post.views > 0 ? `
+                    <span style="color: var(--gold-accent); display: flex; align-items: center; gap: 4px;">
+                      ${post.views} <span style="font-weight: 500; font-size: 0.72rem; color: var(--text-muted);">views</span>
+                    </span>
+                    ` : ''}
                     <span style="color: var(--danger); display: flex; align-items: center; gap: 4px;">
                       ${post.likes} <span style="font-weight: 500; font-size: 0.72rem; color: var(--text-muted);">likes</span>
                     </span>
@@ -3686,10 +4360,23 @@
         const data = await res.json();
 
         if (data.success && data.summary) {
+          const analyticsProfileEl = document.getElementById('analyticsProfileName');
+          if (analyticsProfileEl) {
+            const pLabel = data.profile_label || data.active_profile || 'Default';
+            analyticsProfileEl.textContent = data.active_profile ? `${pLabel} (${data.active_profile})` : pLabel;
+          }
           const s = data.summary;
           document.getElementById('metricTotalLikes').textContent = (s.total_likes || 0).toLocaleString();
           document.getElementById('metricTotalComments').textContent = (s.total_comments || 0).toLocaleString();
-          document.getElementById('metricTotalEngagedPosts').textContent = (s.total_posts || 0).toLocaleString();
+          const viewsEl = document.getElementById('metricTotalViews');
+          if (viewsEl) viewsEl.textContent = (s.total_views || 0).toLocaleString();
+          const viewsBreak = document.getElementById('metricViewsBreakdown');
+          if (viewsBreak) {
+            viewsBreak.innerHTML = `FB: ${(s.facebook.views || 0).toLocaleString()} | IG: ${(s.instagram.views || 0).toLocaleString()} (<span id="metricTotalEngagedPosts">${s.total_posts || 0}</span> posts)`;
+          } else {
+            const pEl = document.getElementById('metricTotalEngagedPosts');
+            if (pEl) pEl.textContent = (s.total_posts || 0).toLocaleString();
+          }
 
           document.getElementById('metricLikesBreakdown').textContent = `FB: ${s.facebook.likes || 0} | IG: ${s.instagram.likes || 0} | LI: ${(s.linkedin && s.linkedin.likes) || 0}`;
           document.getElementById('metricCommentsBreakdown').textContent = `FB: ${s.facebook.comments || 0} | IG: ${s.instagram.comments || 0} | LI: ${(s.linkedin && s.linkedin.comments) || 0}`;
@@ -3737,6 +4424,7 @@
 
           cachedAnalyticsPosts = data.posts || [];
           renderFilteredAnalyticsFeed();
+          renderAnalyticsScrollChart();
         }
       } catch (err) {
         if (feed) {
@@ -3960,31 +4648,104 @@
       loadLeadMagnetData();
     });
 
-    function persistStudioChannels() {
-      try {
-        const state = {
-          fb: document.getElementById('chkStudioFb').checked,
-          ig: document.getElementById('chkStudioIg').checked,
-          li: document.getElementById('chkStudioLi') ? document.getElementById('chkStudioLi').checked : true
-        };
-        localStorage.setItem('studioChannelToggles', JSON.stringify(state));
-      } catch (e) {}
+    function renderProfileSwitcher(profiles, activeId) {
+      const group = document.getElementById('profileSwitchGroup');
+      const analyticsGroup = document.getElementById('analyticsProfileSwitchGroup');
+      const labelEl = document.getElementById('activeProfileLabel');
+      const analyticsLabelEl = document.getElementById('analyticsProfileName');
+      if (!Array.isArray(profiles)) return;
+      const activeObj = profiles.find(p => p.id === activeId);
+      const displayStr = activeObj ? `${activeObj.label} (${activeId})` : (activeId || 'Default');
+      if (labelEl) labelEl.textContent = displayStr;
+      if (analyticsLabelEl) analyticsLabelEl.textContent = displayStr;
+      const buttonsHtml = profiles.length > 1
+        ? profiles.map(p => {
+            const isActive = p.id === activeId;
+            return `<button type="button" class="btn-spatial ${isActive ? 'btn-primary-3d' : 'btn-glass-3d'}" style="padding: 6px 14px; font-size: 0.78rem;" onclick="selectMediaProfile('${escapeHtml(p.id)}')">${escapeHtml(p.label)}</button>`;
+          }).join('')
+        : `<span class="tab-badge" style="background: rgba(38, 61, 50, 0.12); color: var(--primary-color); font-weight: 700; font-size: 0.75rem;">Personal Workspace</span>`;
+      if (group) group.innerHTML = buttonsHtml;
+      if (analyticsGroup) analyticsGroup.innerHTML = buttonsHtml;
     }
 
-    function restoreStudioChannels() {
+    async function selectMediaProfile(profileId) {
       try {
-        const saved = localStorage.getItem('studioChannelToggles');
-        if (saved) {
-          const state = JSON.parse(saved);
-          if (document.getElementById('chkStudioFb') && state.fb !== undefined) document.getElementById('chkStudioFb').checked = state.fb;
-          if (document.getElementById('chkStudioIg') && state.ig !== undefined) document.getElementById('chkStudioIg').checked = state.ig;
-          if (document.getElementById('chkStudioLi') && state.li !== undefined) document.getElementById('chkStudioLi').checked = state.li;
+        const res = await fetch('/api/profiles/select', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ profile_id: profileId })
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderProfileSwitcher(data.profiles || [], data.active_profile);
+          showToast(data.message || `Switched to ${profileId}`, true);
+          checkConnection();
+          loadCalendar(null, true);
+          if (typeof syncAutomationStatusFromServer === 'function') syncAutomationStatusFromServer();
+          if (typeof loadRulebook === 'function') loadRulebook();
+          if (typeof loadLogs === 'function') loadLogs();
+          if (typeof loadApprovals === 'function') loadApprovals();
+          if (typeof loadUserSettings === 'function') loadUserSettings();
+          const analyticsTab = document.getElementById('tab-analytics');
+          if (analyticsTab && analyticsTab.classList.contains('active')) {
+            loadSocialAnalytics();
+          }
+        } else {
+          showToast(data.error || 'Failed to switch profile', false);
+        }
+      } catch (err) {
+        showToast('Error switching profile: ' + err.message, false);
+      }
+    }
+
+    function syncChannelCheckboxes(channels) {
+      if (!channels) return;
+      if (document.getElementById('chkStudioFb') && channels.facebook !== undefined) document.getElementById('chkStudioFb').checked = !!channels.facebook;
+      if (document.getElementById('chkStudioIg') && channels.instagram !== undefined) document.getElementById('chkStudioIg').checked = !!channels.instagram;
+      if (document.getElementById('chkStudioLi') && channels.linkedin !== undefined) document.getElementById('chkStudioLi').checked = !!channels.linkedin;
+    }
+
+    async function persistStudioChannels() {
+      const fb = document.getElementById('chkStudioFb') ? document.getElementById('chkStudioFb').checked : false;
+      const ig = document.getElementById('chkStudioIg') ? document.getElementById('chkStudioIg').checked : false;
+      const li = document.getElementById('chkStudioLi') ? document.getElementById('chkStudioLi').checked : false;
+      try {
+        const res = await fetch('/api/automation/toggle-channels', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ facebook: fb, instagram: ig, linkedin: li })
+        });
+        const data = await res.json();
+        if (data.success) {
+          syncChannelCheckboxes(data.enabled_channels);
+          showToast(data.message, true);
+        } else {
+          showToast(data.error || 'Failed to save channel toggles.', false);
+          syncAutomationStatusFromServer();
+        }
+      } catch (err) {
+        console.error('Error saving channel toggles:', err);
+        showToast('Error saving channel toggles.', false);
+        syncAutomationStatusFromServer();
+      }
+    }
+
+    async function syncAutomationStatusFromServer() {
+      try {
+        const res = await fetch('/api/automation/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.success) {
+          if (typeof syncAutomationUI === 'function') syncAutomationUI(data.automation_enabled !== false);
+          if (typeof syncImageGenerationUI === 'function') syncImageGenerationUI(data.image_generation_enabled !== false);
+          if (data.enabled_channels) syncChannelCheckboxes(data.enabled_channels);
+          if (data.profiles) renderProfileSwitcher(data.profiles, data.active_profile);
         }
       } catch (e) {}
     }
 
-    // Initialize Command Studio
-    restoreStudioChannels();
+    // Initialize Command Studio (server is the single source of truth)
+    syncAutomationStatusFromServer();
     checkAuthStatus();
     checkConnection();
     loadCalendar();
@@ -4016,6 +4777,188 @@
           card.style.transform = '';
         }
       });
+    })();
+    async function loadUserSettings() {
+      try {
+        const res = await fetch('/api/user-settings');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.success) return;
+
+        const badge = document.getElementById('settingsProfileBadge');
+        if (badge) badge.textContent = `Active Profile: ${data.profile_label} (${data.profile_id}) — Saved secrets are encrypted and never sent back to the browser.`;
+
+        const f = (data.credentials && data.credentials.fields) || {};
+        const s = (data.credentials && data.credentials.secrets) || {};
+        const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+        setVal('credSheetUrl', f.google_sheet_url);
+        setVal('credTgChatId', f.telegram_chat_id);
+        setVal('credFbPageId', f.facebook_page_id);
+        setVal('credIgId', f.instagram_account_id);
+        setVal('credLiClientId', f.linkedin_client_id);
+        setVal('credOpenAiModel', f.openai_model);
+        setVal('credOpenAiImgModel', f.openai_image_model);
+        setVal('credOpenAiImgQuality', f.openai_image_quality);
+
+        // Clear password/secret inputs; only show masked status
+        ['credFbToken', 'credLiToken', 'credLiSecret', 'credOpenAiKey', 'credConfirmPassword'].forEach(id => setVal(id, ''));
+        const setStat = (id, obj) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = (obj && obj.configured) ? `(${obj.masked} saved)` : '(Not set)';
+        };
+        setStat('statFbToken', s.facebook_page_access_token);
+        setStat('statLiToken', s.linkedin_access_token);
+        setStat('statLiSecret', s.linkedin_client_secret);
+        setStat('statOpenAiKey', s.openai_api_key);
+
+        const p = data.profile || {};
+        setVal('profName', p.name);
+        setVal('profRole', p.role);
+        setVal('profCompany', p.company);
+        setVal('profSkills', Array.isArray(p.skills) ? p.skills.join(', ') : (p.skills || ''));
+        setVal('profAbout', p.about);
+        setVal('profCaptionGuidance', p.linkedin_voice_guidance);
+        setVal('profImageGuidance', p.image_style_guidance);
+        if (data.rulebook !== undefined) setVal('vaultRulebookInput', data.rulebook);
+
+        const adminPanel = document.getElementById('adminAddUserPanel');
+        if (adminPanel) adminPanel.style.display = (data.role === 'admin') ? 'block' : 'none';
+
+        const auditEl = document.getElementById('settingsAuditList');
+        if (auditEl) {
+          const logs = data.audit_logs || [];
+          auditEl.innerHTML = logs.length
+            ? logs.map(l => `<div>• <b>${escapeHtml(l.timestamp)}</b> — ${escapeHtml(l.actor_username)}: ${escapeHtml(l.action)} (${escapeHtml(l.details)})</div>`).join('')
+            : 'No security events recorded yet.';
+        }
+      } catch (e) {
+        console.error('Error loading user settings:', e);
+      }
+    }
+
+    async function saveUserCredentialsSecurely() {
+      const current_password = (document.getElementById('credConfirmPassword')?.value || '').trim();
+      if (!current_password) {
+        showToast('Enter your current login password to authorize credential changes.', false);
+        return;
+      }
+      const fields = {
+        google_sheet_url: document.getElementById('credSheetUrl')?.value || '',
+        telegram_chat_id: document.getElementById('credTgChatId')?.value || '',
+        facebook_page_id: document.getElementById('credFbPageId')?.value || '',
+        facebook_page_access_token: document.getElementById('credFbToken')?.value || '',
+        instagram_account_id: document.getElementById('credIgId')?.value || '',
+        linkedin_access_token: document.getElementById('credLiToken')?.value || '',
+        linkedin_client_id: document.getElementById('credLiClientId')?.value || '',
+        linkedin_client_secret: document.getElementById('credLiSecret')?.value || '',
+        openai_api_key: document.getElementById('credOpenAiKey')?.value || '',
+        openai_model: document.getElementById('credOpenAiModel')?.value || '',
+        openai_image_model: document.getElementById('credOpenAiImgModel')?.value || '',
+        openai_image_quality: document.getElementById('credOpenAiImgQuality')?.value || ''
+      };
+      try {
+        const res = await fetch('/api/user-settings/credentials', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ current_password, fields })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(data.message || 'Credentials saved securely.', true);
+          loadUserSettings();
+          checkConnection();
+        } else {
+          showToast(data.error || 'Failed to save credentials.', false);
+        }
+      } catch (e) {
+        showToast('Error saving credentials: ' + e.message, false);
+      }
+    }
+
+    async function saveUserProfileRules() {
+      const payload = {
+        name: document.getElementById('profName')?.value || '',
+        role: document.getElementById('profRole')?.value || '',
+        company: document.getElementById('profCompany')?.value || '',
+        skills: document.getElementById('profSkills')?.value || '',
+        about: document.getElementById('profAbout')?.value || '',
+        linkedin_voice_guidance: document.getElementById('profCaptionGuidance')?.value || '',
+        image_style_guidance: document.getElementById('profImageGuidance')?.value || '',
+        rulebook: document.getElementById('vaultRulebookInput')?.value || ''
+      };
+      try {
+        const res = await fetch('/api/user-settings/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        showToast(data.message || data.error || 'Saved.', !!data.success);
+        if (data.success) loadUserSettings();
+      } catch (e) {
+        showToast('Error saving profile rules: ' + e.message, false);
+      }
+    }
+
+    async function adminCreateNewUser() {
+      const username = (document.getElementById('newUserUsername')?.value || '').trim();
+      const name = (document.getElementById('newUserName')?.value || '').trim();
+      const password = document.getElementById('newUserPassword')?.value || '';
+      try {
+        const res = await fetch('/api/admin/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, name, password })
+        });
+        const data = await res.json();
+        showToast(data.message || data.error || 'Done', !!data.success);
+        if (data.success) {
+          document.getElementById('newUserUsername').value = '';
+          document.getElementById('newUserName').value = '';
+          document.getElementById('newUserPassword').value = '';
+          loadCalendar(null, true);
+        }
+      } catch (e) {
+        showToast('Error creating user: ' + e.message, false);
+      }
+    }
+
+    // 3D Welcome Popup after login
+    (function initWelcome3DPopup() {
+      const justLoggedIn = document.body.dataset.justLoggedIn === 'true';
+      const welcomeName = document.body.dataset.welcomeName || 'Admin';
+      if (!justLoggedIn) return;
+
+      const overlay = document.createElement('div');
+      overlay.id = 'welcome3dOverlay';
+      overlay.style.cssText = 'position:fixed; inset:0; background:rgba(23,35,28,0.55); backdrop-filter:blur(8px); z-index:10000; display:flex; align-items:center; justify-content:center; padding:20px; perspective:1100px; opacity:0; transition:opacity 0.28s ease;';
+      overlay.innerHTML = `
+        <div id="welcome3dCard" class="spatial-panel raised-elevation" style="max-width:440px; width:100%; background:linear-gradient(145deg, #FFFCF5 0%, #F4EFE5 100%); border:1.5px solid #C6AA75; border-radius:22px; padding:32px 28px; text-align:center; box-shadow:0 28px 60px -12px rgba(23,35,28,0.38), 0 0 0 1px rgba(198,170,117,0.25); transform:rotateX(16deg) translateY(24px) scale(0.92); transition:transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);">
+          <div style="width:58px; height:58px; border-radius:16px; background:linear-gradient(135deg, #17231C, #263D32); border:1.5px solid #C6AA75; display:flex; align-items:center; justify-content:center; margin:0 auto 16px; font-size:1.65rem; box-shadow:0 12px 24px -6px rgba(23,35,28,0.45); transform:translateZ(20px);">✨</div>
+          <div style="font-size:0.72rem; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; color:#9A7B3E; margin-bottom:6px;">Workspace Unlocked</div>
+          <h3 style="font-size:1.3rem; font-weight:800; color:#17231C; line-height:1.35; margin-bottom:10px;">Welcome, "${escapeHtml(welcomeName)}" to Automation Studio</h3>
+          <p style="font-size:0.84rem; color:#5E6258; margin-bottom:20px;">Your social media workspace, schedule, and approvals are ready.</p>
+          <button type="button" id="welcome3dCloseBtn" class="btn-spatial btn-primary-3d" style="padding:10px 24px; font-size:0.86rem; font-weight:700;">Enter Studio</button>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+      requestAnimationFrame(() => {
+        overlay.style.opacity = '1';
+        const card = document.getElementById('welcome3dCard');
+        if (card) card.style.transform = 'rotateX(0deg) translateY(0) scale(1)';
+      });
+
+      const closePopup = () => {
+        overlay.style.opacity = '0';
+        const card = document.getElementById('welcome3dCard');
+        if (card) card.style.transform = 'rotateX(-10deg) translateY(-12px) scale(0.95)';
+        setTimeout(() => overlay.remove(), 280);
+      };
+
+      document.getElementById('welcome3dCloseBtn')?.addEventListener('click', closePopup);
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) closePopup(); });
+      setTimeout(closePopup, 4500);
     })();
   </script>
 </body>

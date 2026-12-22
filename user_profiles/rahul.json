@@ -1,0 +1,179 @@
+{
+  "profile_id": "rahul",
+  "linkedin_profile_id": "rahul-singh-01210285",
+  "linkedin_url": "https://www.linkedin.com/in/rahul-singh-01210285",
+  "name": "Rahul Singh",
+  "headline": "AI / Blockchain / Quantum / Web3 / AI Agents, E-Governance, Global Partnership and Relationship, B2G, B2B",
+  "role": "Vice President",
+  "company": "MST Blockchain",
+  "brand_name": "MST Blockchain",
+  "founded": "March 2023",
+  "about": "Vice President at MST Blockchain and Founder & CEO of Swaransh IT Solutions Private Limited (since Mar 2023). Experienced leader across AI, Blockchain, Quantum, Web3, AI Agents, E-Governance (B2G/B2B), anti-counterfeit product authentication, compliance software, and SaaS. Member of UN IGF Blockchain Assurance and Standardization Dynamic Coalition, Government Blockchain Association, Internet Governance Forum, and Blockchain for Productivity Forum.",
+  "education": "B.E. Computer Science, Sathyabama University (2012-2016)",
+  "current_roles": [
+    {"title": "Vice President", "company": "MST Blockchain", "since": "May 2026", "primary": true},
+    {"title": "CXO", "company": "Avinyx AI", "since": "Aug 2025"},
+    {"title": "Chief Operating Officer", "company": "Mirasys India", "since": "Aug 2025"},
+    {"title": "Chief Technology Officer", "company": "A&J Intelli Systems", "since": "Aug 2025"},
+    {"title": "CEO / Founder", "company": "Swaransh IT Solutions", "since": "Mar 2023"},
+    {"title": "Director General", "company": "NDITECH (Nigeria)", "since": "Mar 2025"},
+    {"title": "Technology Partner", "company": "VeriDoc Global", "since": "Mar 2022"}
+  ],
+  "skills": [
+    "Blockchain & Smart Contracts",
+    "AI Agents",
+    "E-Governance (B2G & B2B)",
+    "Anti-Counterfeit & Product Authentication",
+    "Compliance Software Development",
+    "SaaS Architecture",
+    "Strategic Global Partnerships",
+    "Business Development",
+    "Oracle PL/SQL & PeopleSoft",
+    "Software Development & Programming"
+  ],
+  "services": [
+    "IT Consulting",
+    "Web Development",
+    "Application Development",
+    "Digital Marketing",
+    "Graphic Design",
+    "Video Animation",
+    "Animation",
+    "Social Media Marketing",
+    "Search Engine Optimization (SEO)",
+    "SaaS Development"
+  ],
+  "audience": [
+    "founders",
+    "builders",
+    "investors",
+    "government and enterprise decision makers",
+    "Web3 ecosystem leaders"
+  ],
+  "content_pillars": [
+    "Enterprise blockchain use cases (digital product passport, authentication, traceability)",
+    "MST Blockchain news and events (TOKEN2049, partnerships)",
+    "AI + blockchain for e-governance",
+    "India global collaboration (India-Finland, Africa)",
+    "Team and company culture"
+  ],
+  "brand_voice": "- Confident, professional, forward-looking, and never salesy.\n- Grounded in enterprise execution, B2G/B2B trust, and real-world utility.\n- Tailored to founders, builders, investors, and government/enterprise decision makers.",
+  "products": [
+    "MST Blockchain",
+    "Digital Product Passport",
+    "Anti-Counterfeit & Authentication Solutions"
+  ],
+  "signature_hashtags": [
+    "#BuildOnMST"
+  ],
+  "hashtag_bank": {
+    "enterprise_blockchain": ["#DigitalProductPassport", "#RWA", "#EnterpriseBlockchain", "#Tokenization"],
+    "ai_agents": ["#AIAgents", "#AgenticAI", "#DataProvenance"],
+    "egov": ["#EGovernance", "#GovTech", "#DigitalIndia"],
+    "events": ["#TOKEN2049", "#Web3"],
+    "partnerships": ["#GlobalCollaboration"],
+    "leadership": ["#Leadership", "#TechLeadership"],
+    "brand": ["#BuildOnMST"]
+  },
+  "linkedin_voice_guidance": "Use Rahul Singh's background across MST Blockchain, Swaransh IT Solutions, AI agents, Web3, e-governance (B2G/B2B), anti-counterfeit authentication, compliance software, and global partnerships silently to shape practical, executive-level insights. NEVER include self-introductions like 'As VP of...' or 'As Founder & Director of...'. End with one thoughtful question, followed by 5-7 plain hashtags on the last line: combine niche topic tags from hashtag_bank with strong high-reach LinkedIn tags that fit the post, and end with #BuildOnMST. Never use generic filler tags like #Technology or #Innovation.",
+  "image_style_guidance": "Modern enterprise IT, Web3/blockchain infrastructure, e-governance, SaaS architecture, and executive global tech aesthetic with crisp editorial lighting.",
+  "topic_pillars": [
+    {
+      "pillar": "Enterprise blockchain use cases",
+      "why": "MST VP, Swaransh anti-counterfeit work, VeriDoc, past DPP post",
+      "topics": [
+        "Digital Product Passport: how a QR scan proves authenticity",
+        "Anti-counterfeit for pharma and FMCG using blockchain",
+        "Blockchain for land records and government documents",
+        "Document verification and tamper-proof certificates",
+        "Supply chain traceability, from origin to shelf",
+        "Tokenization of real-world assets (RWA) in simple terms",
+        "Why enterprises need Layer 1 chains built for compliance"
+      ],
+      "hashtags": ["#Blockchain", "#DigitalProductPassport", "#RWA", "#BuildOnMST"]
+    },
+    {
+      "pillar": "AI agents and AI + blockchain",
+      "why": "Headline, Avinyx AI CXO, MST AI products",
+      "topics": [
+        "AI agents that work on verified blockchain data",
+        "AI for e-governance: faster citizen services",
+        "Agentic AI in enterprises: where it helps and where it doesn't",
+        "Trust layer for AI: audit trails on-chain",
+        "AI chatbots for government command centers"
+      ],
+      "hashtags": ["#AIAgents", "#AgenticAI", "#EGovernance", "#MSTBlockchain"]
+    },
+    {
+      "pillar": "E-governance and public sector",
+      "why": "B2G focus, UN IGF and Government Blockchain Association memberships",
+      "topics": [
+        "What governments need before adopting blockchain",
+        "Blockchain standards and the UN IGF coalition work",
+        "Smart city and civic services: use cases that work",
+        "Public procurement transparency with blockchain",
+        "Lessons from B2G deals: patience, compliance, pilots"
+      ],
+      "hashtags": ["#EGovernance", "#GovTech", "#BlockchainStandards", "#DigitalIndia"]
+    },
+    {
+      "pillar": "Events and ecosystem",
+      "why": "His best-performing content so far",
+      "topics": [
+        "Pre-event announcement with booth, date and who to meet",
+        "Day-by-day event recap with 3 takeaways",
+        "Panel or conversation highlights",
+        "Partnership announcements and MOUs",
+        "Meet-the-team posts from events"
+      ],
+      "hashtags": ["#Web3", "#TOKEN2049", "#MSTBlockchain", "#BuildOnMST"]
+    },
+    {
+      "pillar": "Global partnerships",
+      "why": "India-Finland meeting, NDITECH Nigeria role, Team Finland India",
+      "topics": [
+        "India-Africa technology collaboration",
+        "India-Finland maritime and technology opportunities",
+        "Why cross-border partnerships need local trust frameworks",
+        "Takeaways from a diplomatic or business meeting"
+      ],
+      "hashtags": ["#GlobalCollaboration", "#IndiaAfrica", "#B2B"]
+    },
+    {
+      "pillar": "Founder and leadership lessons",
+      "why": "CEO of Swaransh since 2023, 16 roles, Cognizant to founder journey",
+      "topics": [
+        "From Oracle PL/SQL developer to blockchain founder",
+        "What I learned building an IT company since 2023",
+        "Running several leadership roles: how to prioritize",
+        "Hiring and growing a developer team",
+        "Skills every tech leader needs in the AI era"
+      ],
+      "hashtags": ["#Leadership", "#Entrepreneurship", "#TechLeadership"]
+    },
+    {
+      "pillar": "Team and culture",
+      "why": "Birthday and team posts got the most comments",
+      "topics": [
+        "Team milestone or birthday shout-outs",
+        "Behind the scenes at MST",
+        "Welcome posts for new hires",
+        "Hackathon and DevRel wins"
+      ],
+      "hashtags": ["#TeamMST", "#BuildOnMST"]
+    }
+  ],
+  "formats_that_work": [
+    "event photo + short recap",
+    "branded graphic with one stat",
+    "team photo",
+    "question-led thought post"
+  ],
+  "posting_mix_per_month": {
+    "events_and_ecosystem": 3,
+    "use_cases": 3,
+    "ai_agents": 2,
+    "gov_and_partnerships": 1,
+    "leadership_and_culture": 1
+  }
+}
