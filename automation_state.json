@@ -7,11 +7,12 @@
     "linkedin": false
   },
   "disabled_items": {},
-  "active_profile": "pratham",
+  "active_profile": "ashish",
   "profiles": {
     "pratham": {
       "automation_enabled": false,
       "image_generation_enabled": true,
+      "auto_topic_enabled": false,
       "enabled_channels": {
         "facebook": false,
         "instagram": false,
@@ -33,6 +34,7 @@
     "ashish": {
       "automation_enabled": false,
       "image_generation_enabled": true,
+      "auto_topic_enabled": false,
       "enabled_channels": {
         "facebook": false,
         "instagram": false,
@@ -43,6 +45,7 @@
     "user4": {
       "automation_enabled": false,
       "image_generation_enabled": false,
+      "auto_topic_enabled": false,
       "enabled_channels": {
         "facebook": false,
         "instagram": false,

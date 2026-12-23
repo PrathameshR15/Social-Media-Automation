@@ -1633,13 +1633,59 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
 
     # Input sanitization and structured XML-boundary delimiters for prompt-injection defense
     sanitized_topic = re.sub(r'[\r\n]+', ' ', str(topic).strip())[:400]
-    sanitized_prompt = str(extra_prompt).strip()[:400] if extra_prompt else "None"
+    sanitized_prompt = str(extra_prompt).strip()[:2000] if extra_prompt else ""
     image_data_uri = fetch_image_as_data_uri(image_url) if image_url else None
     vision_note = (
         "\n- An image for this post is attached. Carefully inspect its visual details, text, or theme, "
         "and tailor every caption so it matches and enhances what is shown in the image."
         if image_data_uri else ""
     )
+
+    # Auto fact-check plain sheet topics via OpenAI Web Search when no verified facts were supplied
+    auto_verified_block = ""
+    if openai_key and "verified facts" not in sanitized_prompt.lower() and not os.getenv("DISABLE_AUTO_FACT_CHECK"):
+        try:
+            fc_res = requests.post(
+                "https://api.openai.com/v1/responses",
+                headers={"Authorization": f"Bearer {openai_key}", "Content-Type": "application/json"},
+                json={
+                    "model": openai_model or "gpt-6.3-astra",
+                    "tools": [{"type": "web_search"}],
+                    "input": [
+                        {
+                            "role": "system",
+                            "content": (
+                                "You are a strict fact-checker. Search the web and return ONLY verified, confirmed facts "
+                                "from credible primary or tier-1 news sources. If a product, launch, feature, or claim "
+                                "cannot be verified by credible sources, state clearly: 'UNVERIFIED: <reason>'. "
+                                "Never guess, speculate, or invent numbers/dates/features."
+                            )
+                        },
+                        {
+                            "role": "user",
+                            "content": (
+                                f"Fact-check this social media post topic and return 3-5 short bullet points of ONLY "
+                                f"verified facts with dates and publisher names (or state UNVERIFIED if nothing credible exists):\n"
+                                f"Topic: {sanitized_topic}"
+                            )
+                        }
+                    ]
+                },
+                timeout=35
+            )
+            if fc_res.status_code == 200:
+                fc_text, _ = trend_research._extract_responses_text_and_citations(fc_res.json())
+                if fc_text.strip():
+                    auto_verified_block = fc_text.strip()[:1600]
+        except Exception as fce:
+            print(f"[Fact Check] Skipped auto web check: {fce}")
+
+    verified_facts_section = (
+        f"\nVERIFIED FACTS FROM WEB SEARCH (ONLY use facts listed here; if marked UNVERIFIED, do NOT claim that product/event exists or happened):\n{auto_verified_block}\n"
+        if auto_verified_block else ""
+    )
+    if not sanitized_prompt:
+        sanitized_prompt = "None"
 
     pid = get_active_profile_id(profile_id)
     user_profile = load_active_user_profile(pid)
@@ -1663,11 +1709,17 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
 
     ghostwriter_core = (
         f"You write LinkedIn posts in the personal voice of {author_name} ({primary_role}, {tone_str}).\n\n"
+        "HARD FACTUAL ACCURACY RULES (ZERO HALLUCINATION — APPLIES TO ALL USERS):\n"
+        "- ONLY state facts, statistics, numbers, dates, product names, launches, features, quotes, partnerships, or events that are EXPLICITLY confirmed in VERIFIED FACTS, BRIEF, or AUTHOR PROFILE.\n"
+        "- NEVER invent features, fake scenarios presented as real news, unconfirmed product launches, or made-up claims.\n"
+        "- NEVER write fake personal experiences ('we built', 'I tested', 'I saw') unless BRIEF/AUTHOR PROFILE supplies that exact experience.\n"
+        "- If a topic or product claim is NOT verified in VERIFIED FACTS or BRIEF, write strictly from general, timeless concepts and practical evaluation criteria — do NOT assert unverified claims about that product or event as fact.\n"
+        "- No hype words, no price predictions, no investment advice.\n\n"
         "Rules:\n"
-        "1. Line 1 is a hook: a specific claim, number, mini-story or contrarian take. Never a generic statement.\n"
+        "1. Line 1 is a hook: a specific, true claim, verified number, or sharp question. Never a generic statement, never fabricated.\n"
         f"2. Format for this post: '{chosen_format}' (randomly chosen from story, contrarian take, short list, lesson learned, myth vs reality; never reuse '{last_format or 'none'}').\n"
-        "3. Include one concrete example, number or situation (strictly grounded in AUTHOR PROFILE or BRIEF — never invent facts, numbers, names, partnerships, quotes, events, or results). No vague advice.\n"
-        "4. Banned: \"My framework\", \"My takeaway\", \"In today's world\", \"game-changer\", \"unlock\", \"let's dive in\", \"The key is\". Also no hype words or price predictions/investment advice.\n"
+        "3. Anchor the post in a verified fact/number from VERIFIED FACTS or BRIEF when available; if none exist, use a clear, honest principle without inventing fictional product claims, numbers, or scenarios.\n"
+        "4. Banned: \"My framework\", \"My takeaway\", \"In today's world\", \"game-changer\", \"unlock\", \"let's dive in\", \"The key is\".\n"
         "5. Don't repeat the hook at the end. Don't use arrows (→) or the same structure every post.\n"
         "6. One idea per line, plain words, first person, 900-1,300 characters.\n"
         "7. End with a narrow, specific question, or none.\n"
@@ -1768,7 +1820,8 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
     user_instructions = (
         f"BRIEF\n"
         f"Topic: <user_topic>{sanitized_topic}</user_topic>\n"
-        f"Additional brief / image context: <visual_context>{sanitized_prompt}</visual_context>{vision_note}\n\n"
+        f"Additional brief / image context: <visual_context>{sanitized_prompt}</visual_context>{vision_note}\n"
+        f"{verified_facts_section}\n"
         f"{li_section}{other_section}"
         "ALWAYS INCLUDE\n"
         f"{brand_tag_rule}"
