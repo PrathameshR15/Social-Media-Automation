@@ -2020,17 +2020,21 @@
       <div style="width: 52px; height: 52px; border-radius: 14px; background: #17231C; border: 1px solid #C6AA75; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; color: #C6AA75; box-shadow: 0 0 20px rgba(198, 170, 117, 0.25);">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
       </div>
-      <h2 style="font-size: 1.45rem; font-weight: 800; color: #17231C; margin-bottom: 8px; letter-spacing: -0.02em;">Admin Access Required</h2>
+      <h2 style="font-size: 1.45rem; font-weight: 800; color: #17231C; margin-bottom: 8px; letter-spacing: -0.02em;">Workspace Access Required</h2>
       <p style="font-size: 0.85rem; color: #5E6258; line-height: 1.5; margin-bottom: 24px;">
-        This automation workspace is strictly protected. Please enter your admin password to access trigger flows and controls.
+        This automation workspace is strictly protected. Please enter your username and password to unlock.
       </p>
       <div id="lockScreenError" style="display: none; background: rgba(163, 72, 94, 0.12); color: #A3485E; border: 1px solid rgba(163, 72, 94, 0.3); padding: 10px 14px; border-radius: 12px; font-size: 0.82rem; font-weight: 700; margin-bottom: 18px;">
-        Invalid admin password.
+        Invalid username or password.
       </div>
       <form onsubmit="handleOverlayUnlock(event)">
+        <div style="text-align: left; margin-bottom: 14px;">
+          <label style="display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #5E6258; margin-bottom: 6px;">Username</label>
+          <input type="text" id="overlayUsernameInput" style="width: 100%; padding: 14px 16px; border: 1px solid #E4D9C7; border-radius: 14px; font-size: 1rem; background: #FAF5EB; color: #292B25; outline: none; box-sizing: border-box;" placeholder="Enter Username (e.g. admin)" required autofocus autocomplete="username" />
+        </div>
         <div style="text-align: left; margin-bottom: 20px;">
-          <label style="display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #5E6258; margin-bottom: 6px;">Admin Password</label>
-          <input type="password" id="overlayPasswordInput" style="width: 100%; padding: 14px 16px; border: 1px solid #E4D9C7; border-radius: 14px; font-size: 1rem; background: #FAF5EB; color: #292B25; outline: none; box-sizing: border-box;" placeholder="Enter Admin Password" required autofocus autocomplete="current-password" />
+          <label style="display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #5E6258; margin-bottom: 6px;">Password</label>
+          <input type="password" id="overlayPasswordInput" style="width: 100%; padding: 14px 16px; border: 1px solid #E4D9C7; border-radius: 14px; font-size: 1rem; background: #FAF5EB; color: #292B25; outline: none; box-sizing: border-box;" placeholder="Enter Password" required autocomplete="current-password" />
         </div>
         <button type="submit" id="btnOverlayUnlock" style="width: 100%; padding: 14px; background: #17231C; color: #FFFCF5; border: 1px solid #C6AA75; border-radius: 14px; font-size: 0.95rem; font-weight: 700; cursor: pointer; transition: all 0.2s;">
           Unlock Workspace
@@ -2425,6 +2429,45 @@
                   Generates an AI image automatically when the sheet Media Link is missing
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- Auto-Topic Discovery ON / OFF Switch (Per User, 90-Day No-Repeat) -->
+          <div style="background: #E6F0EE; border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 14px 18px; margin-top: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+            <div class="studio-switch-row" style="display: flex; align-items: center; gap: 12px;">
+              <label class="spatial-switch">
+                <input type="checkbox" id="autoTopicSwitch" onchange="toggleAutoTopic(this.checked)">
+                <span class="spatial-slider"></span>
+              </label>
+              <div>
+                <div style="font-size: 0.88rem; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
+                  <span>Auto-Topic Discovery:</span>
+                  <span id="autoTopicStatusText" style="color: var(--danger);">OFF</span>
+                </div>
+                <div id="autoTopicDesc" style="font-size: 0.74rem; color: var(--text-muted);">
+                  Picks a fresh topic daily at 08:30 IST if your sheet is empty (no repeats for 3 months)
+                </div>
+              </div>
+            </div>
+            <button type="button" class="btn-spatial btn-glass-3d" style="padding: 6px 14px; font-size: 0.76rem;" onclick="runMyAutoTopicNow()">
+              Find Topic Now
+            </button>
+          </div>
+
+          <!-- Discovered Topics Feed (Per User — from GET /api/trends) -->
+          <div id="discoveredTopicsPanel" style="background: #FFFCF5; border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 16px 18px; margin-top: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+              <div>
+                <div style="font-size: 0.88rem; font-weight: 800; color: var(--text-primary);">Discovered Topics</div>
+                <div id="discoveredTopicsMeta" style="font-size: 0.72rem; color: var(--text-muted);">Latest web-researched topics, scores, verified facts &amp; source links for this profile</div>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button type="button" class="btn-spatial btn-glass-3d" id="btnRefreshTrends" style="padding: 5px 11px; font-size: 0.72rem;" onclick="loadDiscoveredTopics()">Refresh</button>
+                <button type="button" class="btn-spatial btn-primary-3d" id="btnRunTrendSearch" style="padding: 5px 11px; font-size: 0.72rem;" onclick="runTrendResearchNow()">Search Trends</button>
+              </div>
+            </div>
+            <div id="discoveredTopicsList" style="display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto;">
+              <div style="font-size: 0.78rem; color: var(--text-muted); text-align: center; padding: 14px 8px;">No researched topics yet. Click <b>Search Trends</b> or <b>Find Topic Now</b>.</div>
             </div>
           </div>
         </div>
@@ -3032,6 +3075,7 @@
 
     function _loadTabData(tabId) {
       if (tabId === 'overview' && currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
+      if (tabId === 'studio' && typeof loadDiscoveredTopics === 'function') loadDiscoveredTopics();
       if (tabId === 'calendar') loadCalendar();
       if (tabId === 'approvals') loadApprovals();
       if (tabId === 'vault') { loadUserSettings(); loadRulebook(); loadCredentials(); }
@@ -3137,11 +3181,13 @@
 
     async function handleOverlayUnlock(e) {
       if (e) e.preventDefault();
+      const userInput = document.getElementById('overlayUsernameInput');
       const pwdInput = document.getElementById('overlayPasswordInput');
       const errBox = document.getElementById('lockScreenError');
       const btn = document.getElementById('btnOverlayUnlock');
+      const uname = userInput ? userInput.value.trim() : '';
       const pwd = pwdInput ? pwdInput.value.trim() : '';
-      if (!pwd) return;
+      if (!uname || !pwd) return;
 
       if (btn) btn.disabled = true;
       if (errBox) errBox.style.display = 'none';
@@ -3150,23 +3196,27 @@
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: pwd })
+          body: JSON.stringify({ username: uname, password: pwd })
         });
         const data = await res.json();
         if (res.ok && data.success) {
           isLoggedIn = true;
+          currentUserRole = data.role || '';
+          const adminPanel = document.getElementById('adminControlPanel');
+          if (adminPanel) adminPanel.style.display = (currentUserRole === 'admin') ? 'block' : 'none';
           const overlay = document.getElementById('adminLockOverlay');
           if (overlay) overlay.style.display = 'none';
           if (pwdInput) pwdInput.value = '';
           updateAuthUI();
-          showToast('Authenticated as Admin! Workspace unlocked.');
+          showToast(`Authenticated as ${data.username || uname}! Workspace unlocked.`);
           checkConnection();
           loadCalendar();
           loadApprovals();
           loadLogs();
+          if (currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
         } else {
           if (errBox) {
-            errBox.textContent = data.error || 'Invalid admin password.';
+            errBox.textContent = data.error || 'Invalid username or password.';
             errBox.style.display = 'block';
           }
           if (pwdInput) {
@@ -4774,6 +4824,7 @@
               ${toggleChip('IG', !!ch.instagram, '#C13584', `toggleAdminChannel('${pidJs}','instagram',${!ch.instagram})`)}
               ${toggleChip('LI', !!ch.linkedin, '#0A66C2', `toggleAdminChannel('${pidJs}','linkedin',${!ch.linkedin})`)}
               ${toggleChip('Img', imgOn, '#6B5B95', `toggleAdminImage('${pidJs}',${!imgOn})`)}
+              ${toggleChip('Auto-Topic', !!u.auto_topic_enabled, '#0F766E', `toggleAdminAutoTopic('${pidJs}',${!u.auto_topic_enabled})`)}
             </td>
             <td style="padding: 10px; white-space: nowrap;">
               <div style="margin-bottom: 4px;">${sheetBadge} <span style="font-size:0.66rem;color:var(--text-muted);">${escapeHtml(cr.sheet_key || '')}</span></div>
@@ -4784,6 +4835,7 @@
             <td style="padding: 10px; text-align: center; font-weight: 800; color: var(--primary-color);">${u.published_count || 0}</td>
             <td style="padding: 10px;">${lastText}</td>
             <td style="padding: 10px; text-align: right; white-space: nowrap;">
+              <button type="button" class="btn-spatial btn-glass-3d" style="padding: 5px 9px; font-size: 0.7rem; margin-right: 4px;" onclick="runAdminAutoTopic('${pidJs}')" title="Research a fresh topic (90-day no-repeat) and send to Telegram">Run Topic</button>
               <button type="button" class="btn-spatial ${running ? 'btn-danger-3d' : 'btn-primary-3d'}" style="padding: 5px 11px; font-size: 0.72rem; margin-right: 4px;" onclick="toggleAdminUser('${pidJs}', ${running ? 'false' : 'true'})">${running ? 'Stop' : 'Start'}</button>
               <button type="button" class="btn-spatial btn-glass-3d" style="padding: 5px 11px; font-size: 0.72rem;" onclick="selectMediaProfile('${pidJs}')">Manage</button>
             </td>
@@ -4829,6 +4881,39 @@
         }
       } catch (err) {
         showToast('Error toggling AI image: ' + err.message, false);
+      }
+    }
+
+    async function toggleAdminAutoTopic(profileId, enable) {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(profileId)}/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ auto_topic_enabled: !!enable })
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderAdminOverview(data);
+          showToast(`${profileId} Auto-Topic ${enable ? 'ON (90-day dedup)' : 'OFF'}`, true);
+        } else {
+          showToast(data.error || 'Failed to toggle Auto-Topic', false);
+        }
+      } catch (err) {
+        showToast('Error toggling Auto-Topic: ' + err.message, false);
+      }
+    }
+
+    async function runAdminAutoTopic(profileId) {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(profileId)}/run-auto-topic`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          showToast(data.message || `Auto-Topic started for ${profileId}`, true);
+        } else {
+          showToast(data.error || 'Failed to start Auto-Topic', false);
+        }
+      } catch (err) {
+        showToast('Error starting Auto-Topic: ' + err.message, false);
       }
     }
 
@@ -4958,6 +5043,7 @@
           if (typeof loadLogs === 'function') loadLogs();
           if (typeof loadApprovals === 'function') loadApprovals();
           if (typeof loadUserSettings === 'function') loadUserSettings();
+          if (typeof loadDiscoveredTopics === 'function') loadDiscoveredTopics();
           if (currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
           const analyticsTab = document.getElementById('tab-analytics');
           if (analyticsTab && analyticsTab.classList.contains('active')) {
@@ -5003,6 +5089,137 @@
       }
     }
 
+    function syncAutoTopicUI(isEnabled) {
+      const sw = document.getElementById('autoTopicSwitch');
+      const txt = document.getElementById('autoTopicStatusText');
+      if (sw) sw.checked = !!isEnabled;
+      if (txt) {
+        txt.textContent = isEnabled ? 'ON' : 'OFF';
+        txt.style.color = isEnabled ? 'var(--success)' : 'var(--danger)';
+      }
+    }
+
+    async function toggleAutoTopic(newVal) {
+      try {
+        const res = await fetch('/api/automation/toggle-auto-topic', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !!newVal })
+        });
+        const data = await res.json();
+        if (data.success) {
+          syncAutoTopicUI(!!data.auto_topic_enabled);
+          showToast(data.message || 'Auto-Topic updated', true);
+          if (currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
+        } else {
+          showToast(data.error || 'Failed to update Auto-Topic', false);
+          syncAutomationStatusFromServer();
+        }
+      } catch (err) {
+        showToast('Error updating Auto-Topic: ' + err.message, false);
+        syncAutomationStatusFromServer();
+      }
+    }
+
+    async function runMyAutoTopicNow() {
+      try {
+        const res = await fetch('/api/automation/run-auto-topic', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          showToast(data.message || 'Auto-Topic research started!', true);
+        } else {
+          showToast(data.error || 'Failed to start Auto-Topic', false);
+        }
+      } catch (err) {
+        showToast('Error starting Auto-Topic: ' + err.message, false);
+      }
+    }
+
+    function renderDiscoveredTopics(report) {
+      const listEl = document.getElementById('discoveredTopicsList');
+      const metaEl = document.getElementById('discoveredTopicsMeta');
+      if (!listEl) return;
+
+      const topics = (report && Array.isArray(report.selected_topics)) ? report.selected_topics : [];
+      if (!topics.length) {
+        if (metaEl) metaEl.textContent = 'No researched topics yet for this profile';
+        listEl.innerHTML = '<div style="font-size: 0.78rem; color: var(--text-muted); text-align: center; padding: 14px 8px;">No researched topics yet. Click <b>Search Trends</b> or <b>Find Topic Now</b>.</div>';
+        return;
+      }
+
+      if (metaEl) {
+        const when = report.generated_at ? String(report.generated_at).slice(0, 16).replace('T', ' ') + ' UTC' : '';
+        metaEl.textContent = `${topics.length} selected · Model: ${report.model || 'gpt-6.3-astra'}${when ? ' · ' + when : ''}`;
+      }
+
+      listEl.innerHTML = topics.map((t, idx) => {
+        const sc = (t.scores && t.scores.weighted_score !== undefined) ? t.scores.weighted_score : '—';
+        const facts = Array.isArray(t.verified_facts) ? t.verified_facts.slice(0, 3) : [];
+        const sources = Array.isArray(t.sources) ? t.sources.slice(0, 3) : [];
+        const factsHtml = facts.length
+          ? `<ul style="margin: 6px 0 0 16px; padding: 0; font-size: 0.72rem; color: #374151; line-height: 1.4;">${facts.map(f => `<li style="margin-bottom: 2px;">${escapeHtml(f)}</li>`).join('')}</ul>`
+          : '';
+        const srcHtml = sources.length
+          ? `<div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px;">${sources.map(s => {
+              const href = (s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url)) ? s.url : '';
+              if (!href) return '';
+              const lbl = escapeHtml(s.publisher || s.title || 'Source');
+              return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" style="font-size: 0.68rem; font-weight: 700; color: #0F766E; text-decoration: none; background: rgba(15,118,110,0.09); padding: 2px 8px; border-radius: 999px;">${lbl} ↗</a>`;
+            }).join('')}</div>`
+          : '';
+        return `
+          <div style="background: #FAF6EE; border: 1px solid var(--border-panel); border-radius: 10px; padding: 11px 13px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+              <span style="display: inline-block; font-size: 0.66rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(15,118,110,0.14); color: #0F766E;">#${idx + 1} · ${escapeHtml(t.domain || 'Tech')}</span>
+              <span style="font-size: 0.7rem; font-weight: 800; color: var(--primary-color);">${escapeHtml(String(sc))}/100</span>
+            </div>
+            <div style="font-size: 0.84rem; font-weight: 800; color: #1f2937; margin-bottom: 3px;">${escapeHtml(t.title || '')}</div>
+            <div style="font-size: 0.74rem; color: #4b5563; line-height: 1.4;">${escapeHtml(t.summary || '')}</div>
+            ${factsHtml}
+            ${srcHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadDiscoveredTopics() {
+      try {
+        const res = await fetch('/api/trends');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.success) renderDiscoveredTopics(data.report || null);
+      } catch (err) {
+        console.error('Error loading discovered topics:', err);
+      }
+    }
+
+    async function runTrendResearchNow() {
+      const btn = document.getElementById('btnRunTrendSearch');
+      const metaEl = document.getElementById('discoveredTopicsMeta');
+      if (btn) { btn.disabled = true; btn.textContent = 'Searching...'; }
+      if (metaEl) metaEl.textContent = 'Running OpenAI Web Search & scoring topics...';
+      try {
+        const res = await fetch('/api/trends/research', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ days_back: 7, max_topics: 5 })
+        });
+        const data = await res.json();
+        if (data.success && data.report) {
+          renderDiscoveredTopics(data.report);
+          showToast(`Found ${(data.report.selected_topics || []).length} top verified topics!`, true);
+        } else {
+          showToast(data.error || 'Trend search failed.', false);
+          loadDiscoveredTopics();
+        }
+      } catch (err) {
+        showToast('Trend search error: ' + err.message, false);
+        loadDiscoveredTopics();
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Search Trends'; }
+      }
+    }
+
     async function syncAutomationStatusFromServer() {
       try {
         const res = await fetch('/api/automation/status');
@@ -5011,6 +5228,7 @@
         if (data.success) {
           if (typeof syncAutomationUI === 'function') syncAutomationUI(data.automation_enabled !== false);
           if (typeof syncImageGenerationUI === 'function') syncImageGenerationUI(data.image_generation_enabled !== false);
+          if (typeof syncAutoTopicUI === 'function') syncAutoTopicUI(!!data.auto_topic_enabled);
           if (data.enabled_channels) syncChannelCheckboxes(data.enabled_channels);
           if (data.profiles) renderProfileSwitcher(data.profiles, data.active_profile);
         }
@@ -5024,6 +5242,7 @@
     loadCalendar();
     loadApprovals();
     loadLogs();
+    loadDiscoveredTopics();
 
     // Restore last active tab on refresh
     try {

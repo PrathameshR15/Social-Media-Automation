@@ -7,21 +7,22 @@
     "linkedin": false
   },
   "disabled_items": {},
-  "active_profile": "rahul",
+  "active_profile": "pratham",
   "profiles": {
     "pratham": {
       "automation_enabled": false,
       "image_generation_enabled": true,
       "enabled_channels": {
-        "facebook": true,
-        "instagram": true,
-        "linkedin": false
+        "facebook": false,
+        "instagram": false,
+        "linkedin": true
       },
       "disabled_items": {}
     },
     "rahul": {
       "automation_enabled": false,
       "image_generation_enabled": true,
+      "auto_topic_enabled": false,
       "enabled_channels": {
         "facebook": false,
         "instagram": false,

@@ -539,6 +539,7 @@ def load_automation_state(profile_id=None):
     defaults = {
         "automation_enabled": True,
         "image_generation_enabled": True,
+        "auto_topic_enabled": False,
         "enabled_channels": dict(default_channels),
         "disabled_items": {}
     }
@@ -575,6 +576,7 @@ def save_automation_state(state, profile_id=None):
         profiles_map[pid] = {
             "automation_enabled": bool(state.get("automation_enabled", True)),
             "image_generation_enabled": bool(state.get("image_generation_enabled", True)),
+            "auto_topic_enabled": bool(state.get("auto_topic_enabled", False)),
             "enabled_channels": dict(state.get("enabled_channels") or {"facebook": True, "instagram": True, "linkedin": True}),
             "disabled_items": dict(state.get("disabled_items") or {}),
         }
@@ -1610,7 +1612,7 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
     Generate tailored captions ONLY for the active/enabled platforms for this profile:
     - Option A: Curiosity story hook
     - Option B: Value breakdown & takeaways
-    - linkedin: Short, punchy first-person post (450-700 chars), 3-4 hashtags
+    - linkedin: Short-line first-person post (900-1,300 chars), 3-4 hashtags
     - instagram: Hooky, emoji-friendly, save/share CTA, 8-12 hashtags
     - facebook: Conversational, community discussion question, 2-3 hashtags
     """
@@ -1667,7 +1669,7 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
         "3. Include one concrete example, number or situation (strictly grounded in AUTHOR PROFILE or BRIEF — never invent facts, numbers, names, partnerships, quotes, events, or results). No vague advice.\n"
         "4. Banned: \"My framework\", \"My takeaway\", \"In today's world\", \"game-changer\", \"unlock\", \"let's dive in\", \"The key is\". Also no hype words or price predictions/investment advice.\n"
         "5. Don't repeat the hook at the end. Don't use arrows (→) or the same structure every post.\n"
-        "6. One idea per line, plain words, first person, 450-700 characters (short, punchy, no fluff).\n"
+        "6. One idea per line, plain words, first person, 900-1,300 characters.\n"
         "7. End with a narrow, specific question, or none.\n"
         "8. Add 3-4 plain hashtags on the last line (no backticks or markdown).\n\n"
         f"Avoid similarity with:\n{last_5_block}\n\n"
@@ -1746,7 +1748,7 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
         "- One concrete example, number or situation grounded in BRIEF/PROFILE (no vague advice, never invent facts).\n"
         "- Banned phrases: \"My framework\", \"My takeaway\", \"In today's world\", \"game-changer\", \"unlock\", \"let's dive in\", \"The key is\".\n"
         "- Don't repeat the hook at the end. Do NOT use arrows (→).\n"
-        "- One idea per line, plain words, first person, 450-700 characters (short, punchy, no fluff).\n"
+        "- One idea per line, plain words, first person, 900-1,300 characters.\n"
         "- End with a narrow, specific question, or none.\n"
         "- 3-4 plain hashtags on the last line (NO backticks ` and NO markdown *, **, _).\n\n"
         if "linkedin" in active_platforms else ""
@@ -3262,6 +3264,7 @@ def get_automation_status():
         "success": True,
         "automation_enabled": state.get("automation_enabled", True),
         "image_generation_enabled": state.get("image_generation_enabled", True),
+        "auto_topic_enabled": bool(state.get("auto_topic_enabled", False)),
         "enabled_channels": state.get("enabled_channels", {"facebook": True, "instagram": True, "linkedin": True}),
         "active_profile": get_active_profile_id(),
         "profiles": list_visible_profiles_for_session(),
@@ -3302,6 +3305,37 @@ def toggle_image_generation():
         "success": True,
         "image_generation_enabled": new_val,
         "message": f"AI Image Generation turned {'ON' if new_val else 'OFF'}."
+    })
+
+
+@app.route("/api/automation/toggle-auto-topic", methods=["POST"])
+def toggle_auto_topic():
+    pid = get_active_profile_id()
+    state = load_automation_state(pid)
+    data = request.get_json(silent=True) or {}
+    if "enabled" in data:
+        new_val = bool(data["enabled"])
+    else:
+        new_val = not bool(state.get("auto_topic_enabled", False))
+
+    state["auto_topic_enabled"] = new_val
+    save_automation_state(state, profile_id=pid)
+    return jsonify({
+        "success": True,
+        "profile_id": pid,
+        "auto_topic_enabled": new_val,
+        "message": f"Auto-Topic Discovery turned {'ON (90-day no-repeat)' if new_val else 'OFF'}."
+    })
+
+
+@app.route("/api/automation/run-auto-topic", methods=["POST"])
+def run_my_auto_topic():
+    pid = get_active_profile_id()
+    threading.Thread(target=run_auto_topic_for_profile, args=(pid, True), daemon=True).start()
+    return jsonify({
+        "success": True,
+        "profile_id": pid,
+        "message": f"Finding a fresh topic for {get_active_profile_label(pid)} (90-day no-repeat check). Draft will arrive on Telegram shortly."
     })
 
 
@@ -3743,6 +3777,7 @@ def _build_admin_overview_payload():
             "role_title": role_title,
             "automation_enabled": auto_on,
             "image_generation_enabled": img_on,
+            "auto_topic_enabled": bool(state.get("auto_topic_enabled", False)),
             "enabled_channels": {
                 "facebook": bool(channels.get("facebook", False)),
                 "instagram": bool(channels.get("instagram", False)),
@@ -3797,6 +3832,8 @@ def admin_toggle_user(profile_id):
         state["automation_enabled"] = bool(data["automation_enabled"])
     if "image_generation_enabled" in data:
         state["image_generation_enabled"] = bool(data["image_generation_enabled"])
+    if "auto_topic_enabled" in data:
+        state["auto_topic_enabled"] = bool(data["auto_topic_enabled"])
     if isinstance(data.get("enabled_channels"), dict):
         ch = state.get("enabled_channels", {})
         for k in ("facebook", "instagram", "linkedin"):
@@ -3910,6 +3947,202 @@ def admin_toggle_all_users():
     payload = _build_admin_overview_payload()
     payload["message"] = f"All profiles {'STARTED' if enable else 'STOPPED'}."
     return jsonify(payload)
+
+
+# ----------------------------------------------------------------------
+# Auto-Topic Discovery Engine (90-day / 3-month per-user deduplication)
+# ----------------------------------------------------------------------
+AUTO_TOPIC_DEDUP_DAYS = int(os.environ.get("AUTO_TOPIC_DEDUP_DAYS", "90"))
+AUTO_TOPIC_LOOKBACK_DAYS = int(os.environ.get("AUTO_TOPIC_LOOKBACK_DAYS", "7"))
+AUTO_TOPIC_HOUR = int(os.environ.get("AUTO_TOPIC_HOUR", "8"))
+AUTO_TOPIC_MINUTE = int(os.environ.get("AUTO_TOPIC_MINUTE", "30"))
+_dispatched_auto_topics = set()
+
+_TOPIC_STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "into", "over", "after",
+    "about", "more", "than", "how", "why", "what", "when", "where", "your", "their",
+    "are", "was", "were", "has", "have", "had", "will", "would", "can", "could",
+    "new", "now", "not", "but", "all", "its", "our", "you", "they", "them", "been",
+}
+
+
+def _topic_tokens(text):
+    words = re.findall(r"[a-z0-9]+", str(text or "").lower())
+    return {w for w in words if len(w) >= 3 and w not in _TOPIC_STOPWORDS}
+
+
+def _get_recent_user_topics(profile_id, days=None):
+    """Collect all posted/rejected/pending topics for ONE profile over the last N days (default 90 = 3 months)."""
+    pid = get_active_profile_id(profile_id)
+    lookback = AUTO_TOPIC_DEDUP_DAYS if days is None else int(days)
+    cutoff = datetime.datetime.now(IST) - datetime.timedelta(days=lookback)
+    recent = []
+    seen = set()
+
+    for log_entry in (publish_logs or []):
+        if (log_entry.get("profile_id") or "pratham").strip().lower() != pid:
+            continue
+        dt = _parse_entry_datetime(log_entry.get("timestamp"))
+        if dt is not None and dt < cutoff:
+            continue
+        t = str(log_entry.get("topic") or "").strip()
+        if t and t.lower() not in seen:
+            seen.add(t.lower())
+            recent.append(t)
+
+    fresh_approvals = load_pending_approvals() or {}
+    for req in fresh_approvals.values():
+        if (req.get("profile_id") or "pratham").strip().lower() != pid:
+            continue
+        dt = _parse_entry_datetime(req.get("created_at"))
+        if dt is not None and dt < cutoff:
+            continue
+        t = str(req.get("topic") or "").strip()
+        if t and t.lower() not in seen:
+            seen.add(t.lower())
+            recent.append(t)
+
+    return recent
+
+
+def _is_duplicate_topic(candidate_title, recent_topics, threshold=0.60):
+    """Return True if candidate matches or strongly overlaps any recent topic from the last 90 days."""
+    cand_norm = re.sub(r"\s+", " ", str(candidate_title or "").strip().lower())
+    if not cand_norm:
+        return True
+    cand_tokens = _topic_tokens(cand_norm)
+    for prev in (recent_topics or []):
+        prev_norm = re.sub(r"\s+", " ", str(prev or "").strip().lower())
+        if not prev_norm:
+            continue
+        if cand_norm == prev_norm:
+            return True
+        prev_tokens = _topic_tokens(prev_norm)
+        if cand_tokens and prev_tokens:
+            overlap = len(cand_tokens & prev_tokens)
+            union = len(cand_tokens | prev_tokens)
+            if union and (overlap / union) >= threshold:
+                return True
+    return False
+
+
+def run_auto_topic_for_profile(profile_id, force=False):
+    """
+    Discover a fresh topic via OpenAI Web Search, filter out anything used by this
+    profile in the last 90 days (3 months), and dispatch to the normal approval pipeline.
+    NEVER publishes without Telegram human approval (skip_telegram=False).
+    """
+    pid = get_active_profile_id(profile_id)
+    state = load_automation_state(pid)
+    if not force:
+        if not state.get("automation_enabled", False) or not state.get("auto_topic_enabled", False):
+            return {"success": False, "skipped": True, "reason": "Automation or Auto-Topic is OFF."}
+
+    enabled_channels = state.get("enabled_channels", {}) or {}
+    active_plats = [p for p in ("facebook", "instagram", "linkedin") if enabled_channels.get(p, False)]
+    if not active_plats:
+        return {"success": False, "skipped": True, "reason": "All social channels are OFF for this profile."}
+
+    cfg = get_config(pid)
+    openai_key = (cfg.get("openai_key") or "").strip()
+    openai_model = (cfg.get("openai_model") or "gpt-6.3-astra").strip() or "gpt-6.3-astra"
+    if not openai_key:
+        return {"success": False, "error": "OPENAI_API_KEY missing."}
+
+    today_str = datetime.datetime.now(IST).strftime("%Y-%m-%d")
+    if not force and cfg.get("sheet_url"):
+        try:
+            items, _ = fetch_sheet_calendar(force_refresh=True, profile_id=pid)
+            has_today = any(str(x.get("scheduled_date") or "") == today_str for x in (items or []))
+            if has_today:
+                return {"success": False, "skipped": True, "reason": "Google Sheet already has a post scheduled for today."}
+        except Exception:
+            pass
+
+    recent_topics = _get_recent_user_topics(pid, days=AUTO_TOPIC_DEDUP_DAYS)
+    profile_data = load_active_user_profile(pid)
+    report = trend_research.research_and_analyze_trends(
+        openai_key=openai_key,
+        model=openai_model,
+        profile_id=pid,
+        profile_data=profile_data,
+        days_back=AUTO_TOPIC_LOOKBACK_DAYS,
+        max_topics=5,
+        candidate_count=8,
+        save_report=True,
+    )
+    candidates = report.get("selected_topics") or []
+    chosen = None
+    for cand in candidates:
+        if not _is_duplicate_topic(cand.get("title"), recent_topics):
+            chosen = cand
+            break
+
+    if not chosen:
+        return {
+            "success": False,
+            "error": f"No non-duplicate fresh topic found (checked against {len(recent_topics)} topics from the last {AUTO_TOPIC_DEDUP_DAYS} days)."
+        }
+
+    brief = trend_research.build_caption_brief(chosen)
+    forced_item = {
+        "topic": chosen["title"],
+        "scheduled_date": today_str,
+        "scheduled_time": datetime.datetime.now(IST).strftime("%I:%M %p"),
+        "platform": ", ".join(p.capitalize() for p in active_plats),
+        "image_prompt": brief,
+        "media_link": "",
+        "status": "Auto-Topic",
+    }
+
+    res = execute_daily_posting(forced_item=forced_item, target_platforms=active_plats, skip_telegram=False, profile_id=pid)
+    return {
+        "success": bool(res.get("success")),
+        "profile_id": pid,
+        "topic": chosen["title"],
+        "score": (chosen.get("scores") or {}).get("weighted_score"),
+        "dedup_days": AUTO_TOPIC_DEDUP_DAYS,
+        "checked_recent_count": len(recent_topics),
+        "message": res.get("message") or "Auto-topic processed.",
+    }
+
+
+def check_and_run_auto_topics():
+    """Daily scheduler job: runs auto-topic discovery for profiles with automation + auto_topic ON."""
+    today_str = datetime.datetime.now(IST).strftime("%Y-%m-%d")
+    for prof in list_available_profiles():
+        pid = prof["id"]
+        guard = f"{pid}_{today_str}"
+        if guard in _dispatched_auto_topics:
+            continue
+        state = load_automation_state(pid)
+        if not (state.get("automation_enabled", False) and state.get("auto_topic_enabled", False)):
+            continue
+        _dispatched_auto_topics.add(guard)
+        print(f"🔎 [Auto-Topic:{pid}] Starting daily research (90-day dedup)...", flush=True)
+        threading.Thread(target=run_auto_topic_for_profile, args=(pid, False), daemon=True).start()
+
+
+@app.route("/api/admin/users/<profile_id>/run-auto-topic", methods=["POST"])
+def admin_run_auto_topic(profile_id):
+    if session.get("role") != "admin":
+        return jsonify({"success": False, "error": "Forbidden: Admin access required."}), 403
+
+    target_pid = re.sub(r"[^a-zA-Z0-9_-]", "", str(profile_id or "").strip().lower())
+    valid_ids = {p["id"] for p in list_available_profiles()}
+    if target_pid not in valid_ids:
+        return jsonify({"success": False, "error": f"Unknown profile '{profile_id}'."}), 404
+
+    threading.Thread(target=run_auto_topic_for_profile, args=(target_pid, True), daemon=True).start()
+    try:
+        user_store.log_security_audit(target_pid, session.get("username", "admin"), "admin_run_auto_topic", f"Triggered auto-topic ({AUTO_TOPIC_DEDUP_DAYS}d dedup)")
+    except Exception:
+        pass
+    return jsonify({
+        "success": True,
+        "profile_id": target_pid,
+        "message": f"Auto-Topic research started for {get_active_profile_label(target_pid)} (90-day no-repeat check). Draft will arrive on Telegram shortly."
+    })
 
 
 @app.route("/api/calendar", methods=["GET"])
@@ -5089,6 +5322,7 @@ def cleanup_old_data(topic_days=None, image_days=None):
 if is_main_process():
     scheduler.add_job(func=check_and_auto_engage_comments, trigger="interval", minutes=2, id="lead_magnet_auto_engager")
     scheduler.add_job(func=cleanup_old_data, trigger="cron", hour=3, minute=30, id="data_retention_cleanup")
+    scheduler.add_job(func=check_and_run_auto_topics, trigger="cron", hour=AUTO_TOPIC_HOUR, minute=AUTO_TOPIC_MINUTE, id="daily_auto_topic_runner")
     threading.Thread(target=cleanup_old_data, daemon=True).start()
 
 
