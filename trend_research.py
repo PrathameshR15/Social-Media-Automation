@@ -20,7 +20,41 @@ import requests
 
 DEFAULT_DOMAINS = ["AI", "Blockchain", "Web3", "RWA", "FinTech", "Technology"]
 TREND_REPORTS_DIR = os.path.join(os.path.dirname(__file__), "trend_reports")
+EVENTS_CALENDAR_FILE = os.path.join(os.path.dirname(__file__), "events_calendar.json")
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
+
+
+def get_event_for_date(date_str: Optional[str] = None) -> Optional[Dict[str, str]]:
+    """Return matching major event/festival for YYYY-MM-DD (defaults to today UTC if omitted)."""
+    if not os.path.exists(EVENTS_CALENDAR_FILE):
+        return None
+    target = (date_str or datetime.now(timezone.utc).strftime("%Y-%m-%d")).strip()
+    mm_dd = target[5:10] if len(target) >= 10 else ""
+    try:
+        with open(EVENTS_CALENDAR_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        for ev in (data.get("events") or []):
+            if not isinstance(ev, dict):
+                continue
+            if ev.get("mm_dd") and str(ev["mm_dd"]).strip() == mm_dd:
+                return {
+                    "name": str(ev.get("name") or "").strip(),
+                    "tech_query": str(ev.get("tech_query") or "").strip(),
+                    "caption_hint": str(ev.get("caption_hint") or "").strip(),
+                    "image_hint": str(ev.get("image_hint") or "").strip(),
+                    "date": target,
+                }
+            if target in [str(d).strip() for d in (ev.get("dates") or [])]:
+                return {
+                    "name": str(ev.get("name") or "").strip(),
+                    "tech_query": str(ev.get("tech_query") or "").strip(),
+                    "caption_hint": str(ev.get("caption_hint") or "").strip(),
+                    "image_hint": str(ev.get("image_hint") or "").strip(),
+                    "date": target,
+                }
+    except Exception:
+        return None
+    return None
 
 CREDIBLE_SOURCE_GUIDANCE = (
     "Prioritize credible, verifiable primary and tier-1 sources such as Reuters, Bloomberg, "

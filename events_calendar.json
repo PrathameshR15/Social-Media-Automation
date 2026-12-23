@@ -1,0 +1,39 @@
+{
+  "events": [
+    {
+      "name": "New Year's Day",
+      "mm_dd": "01-01",
+      "caption_hint": "Open or close with a crisp, tasteful nod to New Year's Day and the year ahead in tech.",
+      "image_hint": "Subtle refined New Year executive editorial accent (e.g. a small tasteful 'New Year 2027' badge, warm gold architectural lighting, sleek celebratory mood — never cheesy clipart).",
+      "tech_query": "New Year technology outlook: major AI, Blockchain, Web3, RWA tokenisation, and FinTech trends backed by credible reports for the year ahead"
+    },
+    {
+      "name": "Republic Day",
+      "mm_dd": "01-26",
+      "caption_hint": "Include a respectful, concise nod to India's Republic Day tied to India's digital and tech progress.",
+      "image_hint": "Subtle dignified Republic Day India editorial accent (tasteful saffron-white-green ribbon/light accents, modern Indian institutional architecture — no cluttered flags or clipart).",
+      "tech_query": "India Republic Day technology focus: India digital public infrastructure, enterprise AI, FinTech, and blockchain adoption milestones from credible sources"
+    },
+    {
+      "name": "Independence Day",
+      "mm_dd": "08-15",
+      "caption_hint": "Include a respectful, concise nod to India's Independence Day tied to India's innovation and tech ecosystem.",
+      "image_hint": "Subtle dignified Independence Day editorial accent (warm saffron-white-emerald light accents, sleek modern architectural tech workspace — no cluttered flags or clipart).",
+      "tech_query": "India Independence Day technology focus: India's AI, FinTech, DPI, and Web3 innovation progress and verified industry milestones"
+    },
+    {
+      "name": "Diwali",
+      "dates": ["2026-11-08", "2027-10-29", "2028-10-17"],
+      "caption_hint": "Include a warm, tasteful Diwali greeting/reference tied naturally to the verified tech topic.",
+      "image_hint": "Subtle refined Diwali executive editorial aesthetic (warm brass diya glow, soft golden bokeh, tasteful small 'Happy Diwali' badge in clean typography — elegant, never loud clipart).",
+      "tech_query": "Diwali festive season technology angle: verified digital payments volume, UPI/FinTech scale, e-commerce AI, cybersecurity, and fraud prevention trends"
+    },
+    {
+      "name": "Christmas",
+      "mm_dd": "12-25",
+      "caption_hint": "Include a warm, tasteful Christmas greeting/reference (e.g. 'Merry Christmas') tied naturally to the verified tech topic.",
+      "image_hint": "Refined festive Christmas executive editorial aesthetic (soft warm fairy lights, tasteful pine/gift accents, subtle clean 'Merry Christmas' badge/tag integrated into the layout — elegant, never cheesy clipart).",
+      "tech_query": "Christmas holiday technology angle: verified AI retail agents, digital payments peak traffic, cybersecurity, fraud detection, and FinTech infrastructure insights"
+    }
+  ]
+}

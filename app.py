@@ -4114,11 +4114,16 @@ def run_auto_topic_for_profile(profile_id, force=False):
 
     recent_topics = _get_recent_user_topics(pid, days=AUTO_TOPIC_DEDUP_DAYS)
     profile_data = load_active_user_profile(pid)
+    today_event = trend_research.get_event_for_date(today_str)
+    event_query = today_event["tech_query"] if today_event else ""
+    if today_event:
+        print(f"🎉 [Auto-Topic:{pid}] Big event detected ({today_event['name']}) — steering research to event-specific tech angle.", flush=True)
     report = trend_research.research_and_analyze_trends(
         openai_key=openai_key,
         model=openai_model,
         profile_id=pid,
         profile_data=profile_data,
+        custom_query=event_query,
         days_back=AUTO_TOPIC_LOOKBACK_DAYS,
         max_topics=5,
         candidate_count=8,
@@ -4138,6 +4143,13 @@ def run_auto_topic_for_profile(profile_id, force=False):
         }
 
     brief = trend_research.build_caption_brief(chosen)
+    if today_event:
+        ev_parts = [f"EVENT: {today_event['name']} ({today_event['date']})"]
+        if today_event.get("caption_hint"):
+            ev_parts.append(today_event["caption_hint"])
+        if today_event.get("image_hint"):
+            ev_parts.append(f"Visual mood: {today_event['image_hint']}")
+        brief = "\n".join(ev_parts) + "\n\n" + brief
     forced_item = {
         "topic": chosen["title"],
         "scheduled_date": today_str,
