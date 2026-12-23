@@ -7,6 +7,12 @@ Multi-profile, AI-powered social media research, generation, approval, and publi
 ## Core Features
 
 - **5-Profile Isolated Workspace:** Supports independent profiles (`pratham`, `rahul`, `ashish`, `user4`, `user5`) with per-user login (`bcrypt`), locked sessions, encrypted credentials (`user_store.py` + Fernet), separate voice/rules (`user_profiles/<id>.json`), separate Google Sheets, separate generated image folders (`static/generated/<id>/`), and strict `profile_id` routing across all FB/IG/LI publish & approval paths.
+- **Admin Control Center:** Admin-only dashboard panel to **monitor, start, or stop all users** (individually or via Start All / Stop All), view enabled channels, connection readiness, pending approvals, published counts, and last activity — strictly blocked (`403`) for normal users:
+  - `GET /api/admin/overview` — Secret-free status snapshot across all profiles (flags shared Google Sheets).
+  - `POST /api/admin/users/<profile_id>/toggle` — Start/stop automation, toggle AI image gen, or toggle `FB/IG/LI` channels for one profile.
+  - `POST /api/admin/users/<profile_id>/sheet` — Assign or clear a user's dedicated encrypted Google Sheet URL.
+  - `POST /api/admin/users/<profile_id>/sync-sheet` — Force-sync one user's Google Sheet calendar.
+  - `POST /api/admin/users/toggle-all` — Start or stop automation across all profiles.
 - **Trend & News Research (`trend_research.py`):** Uses **OpenAI Web Search** (Responses API, `gpt-6.3-astra`) to discover recent AI, Blockchain, Web3, RWA, FinTech, and technology trends from credible sources. Scores every candidate on **Freshness, Credibility, Industry Relevance, and Audience Interest**, selects the top topics, extracts verified facts + citation links, and persists reports per profile in `trend_reports/<id>.json`.
   - `GET /api/trends` — Load latest saved trend report for the active profile.
   - `POST /api/trends/research` — Run live OpenAI Web Search + Topic Analysis.

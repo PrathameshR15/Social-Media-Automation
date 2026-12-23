@@ -434,11 +434,37 @@
       transform: translateZ(10px);
     }
 
+    /* Keep Admin Control Center razor-sharp (no GPU blur/translateZ rasterization) */
+    #adminControlPanel {
+      background: #FFFCF5 !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      transform: none !important;
+      filter: none !important;
+      opacity: 1 !important;
+      will-change: auto;
+      border: 1px solid rgba(198, 170, 117, 0.55);
+      box-shadow: 0 8px 24px rgba(38, 61, 50, 0.08);
+      -webkit-font-smoothing: antialiased;
+      margin-top: 22px;
+      color: #1f2937;
+    }
+    #adminControlPanel table th {
+      color: #374151;
+      font-weight: 800;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: rgba(38, 61, 50, 0.05);
+      border-bottom: 1px solid var(--border-panel);
+    }
+    #adminControlPanel table td {
+      color: #1f2937;
+    }
+
     /* Screen Tab View Container */
     .spatial-view {
       display: none;
-      perspective: 1400px;
-      transform-style: preserve-3d;
     }
     .spatial-view.active {
       display: block;
@@ -446,6 +472,8 @@
     .spatial-view.tile-leaving {
       display: block;
       pointer-events: none;
+      perspective: 1400px;
+      transform-style: preserve-3d;
     }
     .tile-fall {
       will-change: transform, opacity;
@@ -2118,6 +2146,39 @@
         </div>
       </div>
 
+      <!-- Admin Multi-User Control Center (Visible to Admin ONLY) -->
+      <div id="adminControlPanel" class="spatial-panel" style="display: none; padding: 22px; margin-bottom: 22px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+          <div>
+            <h3 style="font-size: 1.05rem; font-weight: 800; color: var(--text-primary); margin: 0;">Admin Control Center — All Users</h3>
+            <p id="adminSummaryLine" style="font-size: 0.78rem; color: var(--text-muted); margin: 4px 0 0;">Monitor, start, or stop automation independently for every profile</p>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn-spatial btn-primary-3d" style="padding: 7px 14px; font-size: 0.78rem;" onclick="toggleAllAdminUsers(true)">Start All</button>
+            <button type="button" class="btn-spatial btn-danger-3d" style="padding: 7px 14px; font-size: 0.78rem;" onclick="toggleAllAdminUsers(false)">Stop All</button>
+            <button type="button" class="btn-spatial btn-glass-3d" style="padding: 7px 14px; font-size: 0.78rem;" onclick="loadAdminOverview()">Refresh</button>
+          </div>
+        </div>
+        <div style="overflow-x: auto;">
+          <table class="spatial-table" style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
+            <thead>
+              <tr>
+                <th style="text-align: left; padding: 8px 10px;">User</th>
+                <th style="text-align: left; padding: 8px 10px;">Status</th>
+                <th style="text-align: left; padding: 8px 10px;">Channels & AI Img (Click)</th>
+                <th style="text-align: left; padding: 8px 10px;">Google Sheet</th>
+                <th style="text-align: center; padding: 8px 10px;">Pending</th>
+                <th style="text-align: center; padding: 8px 10px;">Published</th>
+                <th style="text-align: left; padding: 8px 10px;">Last Activity / Next Post</th>
+                <th style="text-align: right; padding: 8px 10px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersTableBody">
+              <tr><td colspan="8" style="text-align: center; padding: 14px; color: var(--text-muted);">Loading profiles...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       <div class="overview-content-grid">
         <!-- Spotlight Today's Content (Primary Feature) -->
@@ -2970,6 +3031,7 @@
     }
 
     function _loadTabData(tabId) {
+      if (tabId === 'overview' && currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
       if (tabId === 'calendar') loadCalendar();
       if (tabId === 'approvals') loadApprovals();
       if (tabId === 'vault') { loadUserSettings(); loadRulebook(); loadCredentials(); }
@@ -3044,15 +3106,20 @@
     }
 
     // Auth & Status Check
+    let currentUserRole = '';
     async function checkAuthStatus() {
       try {
         const res = await fetch('/api/auth/status');
         const data = await res.json();
         isLoggedIn = Boolean(data && data.logged_in);
+        currentUserRole = (data && data.role) || '';
+        const adminPanel = document.getElementById('adminControlPanel');
+        if (adminPanel) adminPanel.style.display = (isLoggedIn && currentUserRole === 'admin') ? 'block' : 'none';
         const overlay = document.getElementById('adminLockOverlay');
         if (isLoggedIn) {
           if (overlay) overlay.style.display = 'none';
           updateAuthUI();
+          if (currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
         } else {
           if (overlay) {
             overlay.style.display = 'flex';
@@ -4648,6 +4715,211 @@
       loadLeadMagnetData();
     });
 
+    function renderAdminOverview(data) {
+      const panel = document.getElementById('adminControlPanel');
+      const tbody = document.getElementById('adminUsersTableBody');
+      const summaryEl = document.getElementById('adminSummaryLine');
+      if (!panel || !tbody || currentUserRole !== 'admin') return;
+      panel.style.display = 'block';
+
+      const s = (data && data.summary) || {};
+      if (summaryEl) {
+        const sharedNote = s.shared_sheet_count ? ` · ${s.shared_sheet_count} Shared Sheet Warning` : '';
+        summaryEl.textContent = `${s.running_count || 0} Running · ${s.paused_count || 0} Stopped · ${s.total_pending_approvals || 0} Pending · ${s.total_published || 0} Published${sharedNote}`;
+      }
+
+      const users = (data && data.users) || [];
+      if (!users.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 14px; color: var(--text-muted);">No profiles found.</td></tr>';
+        return;
+      }
+
+      const toggleChip = (label, on, color, onClickJs) =>
+        `<button type="button" onclick="${onClickJs}" title="Toggle ${label}" style="cursor:pointer;border:none;display:inline-block;padding:3px 8px;margin-right:4px;border-radius:999px;font-size:0.68rem;font-weight:700;background:${on ? color : 'rgba(120,120,120,0.14)'};color:${on ? '#fff' : 'var(--text-muted)'};">${label}</button>`;
+
+      tbody.innerHTML = users.map(u => {
+        const running = !!u.automation_enabled;
+        const imgOn = !!u.image_generation_enabled;
+        const ch = u.enabled_channels || {};
+        const cr = u.credentials || {};
+        const isCurrent = data.active_profile === u.id;
+        const pidJs = escapeHtml(u.id);
+        const statusBadge = running
+          ? `<span style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:0.7rem;font-weight:800;background:rgba(46,125,80,0.16);color:var(--success);">RUNNING</span>`
+          : `<span style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:0.7rem;font-weight:800;background:rgba(190,60,60,0.14);color:var(--danger);">STOPPED</span>`;
+
+        const sharedWith = Array.isArray(cr.sheet_shared_with) ? cr.sheet_shared_with : [];
+        const sheetBadge = !cr.sheet
+          ? `<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:0.66rem;font-weight:700;background:rgba(120,120,120,0.14);color:var(--text-muted);">No Sheet</span>`
+          : (sharedWith.length
+              ? `<span title="Same Google Sheet URL as ${escapeHtml(sharedWith.join(', '))}" style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:0.66rem;font-weight:700;background:rgba(217,119,6,0.18);color:#b45309;">SHARED w/ ${escapeHtml(sharedWith.join(','))}</span>`
+              : `<span title="Unique sheet (${escapeHtml(cr.sheet_key || '')})" style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:0.66rem;font-weight:700;background:rgba(46,125,80,0.16);color:var(--success);">Own Sheet</span>`);
+
+        const tgReady = !!(cr.telegram_bot && cr.telegram_chat);
+        const lastText = u.last_log
+          ? `<div style="font-weight:600;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(u.last_log.topic || 'Activity')}</div><div style="font-size:0.68rem;color:var(--text-muted);">${escapeHtml(u.last_log.timestamp || '')}</div>`
+          : (u.next_post
+              ? `<div style="font-weight:600;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Next: ${escapeHtml(u.next_post.topic || '')}</div><div style="font-size:0.68rem;color:var(--text-muted);">${escapeHtml(u.next_post.scheduled_date || '')} ${escapeHtml(u.next_post.scheduled_time || '')}</div>`
+              : `<span style="color:var(--text-muted);font-size:0.72rem;">No activity yet</span>`);
+
+        return `
+          <tr style="border-top: 1px solid var(--border-panel);${isCurrent ? 'background: rgba(198,170,117,0.08);' : ''}">
+            <td style="padding: 10px;">
+              <div style="font-weight: 800; color: var(--text-primary);">${escapeHtml(u.label)}${isCurrent ? ' <span style="font-size:0.66rem;color:var(--gold-accent);">● Active</span>' : ''}</div>
+              <div style="font-size: 0.68rem; color: var(--text-muted);">${pidJs} · TG:${tgReady ? 'OK' : '—'} · AI:${cr.openai ? 'OK' : '—'}</div>
+            </td>
+            <td style="padding: 10px;">${statusBadge}</td>
+            <td style="padding: 10px; white-space: nowrap;">
+              ${toggleChip('FB', !!ch.facebook, '#1877F2', `toggleAdminChannel('${pidJs}','facebook',${!ch.facebook})`)}
+              ${toggleChip('IG', !!ch.instagram, '#C13584', `toggleAdminChannel('${pidJs}','instagram',${!ch.instagram})`)}
+              ${toggleChip('LI', !!ch.linkedin, '#0A66C2', `toggleAdminChannel('${pidJs}','linkedin',${!ch.linkedin})`)}
+              ${toggleChip('Img', imgOn, '#6B5B95', `toggleAdminImage('${pidJs}',${!imgOn})`)}
+            </td>
+            <td style="padding: 10px; white-space: nowrap;">
+              <div style="margin-bottom: 4px;">${sheetBadge} <span style="font-size:0.66rem;color:var(--text-muted);">${escapeHtml(cr.sheet_key || '')}</span></div>
+              <button type="button" class="btn-spatial btn-glass-3d" style="padding: 3px 8px; font-size: 0.66rem; margin-right: 4px;" onclick="editAdminUserSheet('${pidJs}')">Set Sheet</button>
+              ${cr.sheet ? `<button type="button" class="btn-spatial btn-glass-3d" style="padding: 3px 8px; font-size: 0.66rem;" onclick="syncAdminUserSheet('${pidJs}')">Sync</button>` : ''}
+            </td>
+            <td style="padding: 10px; text-align: center; font-weight: 800; color: ${u.pending_approvals > 0 ? 'var(--warning)' : 'var(--text-muted)'};">${u.pending_approvals || 0}</td>
+            <td style="padding: 10px; text-align: center; font-weight: 800; color: var(--primary-color);">${u.published_count || 0}</td>
+            <td style="padding: 10px;">${lastText}</td>
+            <td style="padding: 10px; text-align: right; white-space: nowrap;">
+              <button type="button" class="btn-spatial ${running ? 'btn-danger-3d' : 'btn-primary-3d'}" style="padding: 5px 11px; font-size: 0.72rem; margin-right: 4px;" onclick="toggleAdminUser('${pidJs}', ${running ? 'false' : 'true'})">${running ? 'Stop' : 'Start'}</button>
+              <button type="button" class="btn-spatial btn-glass-3d" style="padding: 5px 11px; font-size: 0.72rem;" onclick="selectMediaProfile('${pidJs}')">Manage</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function toggleAdminChannel(profileId, channel, enable) {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(profileId)}/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled_channels: { [channel]: !!enable } })
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderAdminOverview(data);
+          if (typeof syncAutomationStatusFromServer === 'function') syncAutomationStatusFromServer();
+          showToast(`${profileId} ${channel.toUpperCase()} ${enable ? 'ON' : 'OFF'}`, true);
+        } else {
+          showToast(data.error || 'Failed to update channel', false);
+        }
+      } catch (err) {
+        showToast('Error updating channel: ' + err.message, false);
+      }
+    }
+
+    async function toggleAdminImage(profileId, enable) {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(profileId)}/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image_generation_enabled: !!enable })
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderAdminOverview(data);
+          if (typeof syncAutomationStatusFromServer === 'function') syncAutomationStatusFromServer();
+          showToast(`${profileId} AI Image ${enable ? 'ON' : 'OFF'}`, true);
+        } else {
+          showToast(data.error || 'Failed to toggle AI image', false);
+        }
+      } catch (err) {
+        showToast('Error toggling AI image: ' + err.message, false);
+      }
+    }
+
+    async function editAdminUserSheet(profileId) {
+      const url = prompt(`Enter dedicated Google Sheet URL for '${profileId}' (leave blank to clear custom URL):`);
+      if (url === null) return;
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(profileId)}/sheet`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sheet_url: url.trim(), verify_sync: true })
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderAdminOverview(data);
+          showToast(data.message || 'Sheet updated', true);
+        } else {
+          showToast(data.error || 'Failed to save sheet URL', false);
+        }
+      } catch (err) {
+        showToast('Error saving sheet URL: ' + err.message, false);
+      }
+    }
+
+    async function syncAdminUserSheet(profileId) {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(profileId)}/sync-sheet`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          renderAdminOverview(data);
+          showToast(data.message || 'Sheet synced', true);
+        } else {
+          showToast(data.error || 'Failed to sync sheet', false);
+        }
+      } catch (err) {
+        showToast('Error syncing sheet: ' + err.message, false);
+      }
+    }
+
+    async function loadAdminOverview() {
+      if (currentUserRole !== 'admin') return;
+      try {
+        const res = await fetch('/api/admin/overview');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.success) renderAdminOverview(data);
+      } catch (err) {
+        console.error('Admin overview error:', err);
+      }
+    }
+
+    async function toggleAdminUser(profileId, enable) {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(profileId)}/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ automation_enabled: !!enable })
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderAdminOverview(data);
+          if (typeof syncAutomationStatusFromServer === 'function') syncAutomationStatusFromServer();
+          showToast(data.message || `Updated ${profileId}`, true);
+        } else {
+          showToast(data.error || 'Failed to update user automation', false);
+        }
+      } catch (err) {
+        showToast('Error updating user: ' + err.message, false);
+      }
+    }
+
+    async function toggleAllAdminUsers(enable) {
+      try {
+        const res = await fetch('/api/admin/users/toggle-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ automation_enabled: !!enable })
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderAdminOverview(data);
+          if (typeof syncAutomationStatusFromServer === 'function') syncAutomationStatusFromServer();
+          showToast(data.message || 'Updated all profiles', true);
+        } else {
+          showToast(data.error || 'Failed to update all profiles', false);
+        }
+      } catch (err) {
+        showToast('Error updating all profiles: ' + err.message, false);
+      }
+    }
+
     function renderProfileSwitcher(profiles, activeId) {
       const group = document.getElementById('profileSwitchGroup');
       const analyticsGroup = document.getElementById('analyticsProfileSwitchGroup');
@@ -4686,6 +4958,7 @@
           if (typeof loadLogs === 'function') loadLogs();
           if (typeof loadApprovals === 'function') loadApprovals();
           if (typeof loadUserSettings === 'function') loadUserSettings();
+          if (currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
           const analyticsTab = document.getElementById('tab-analytics');
           if (analyticsTab && analyticsTab.classList.contains('active')) {
             loadSocialAnalytics();

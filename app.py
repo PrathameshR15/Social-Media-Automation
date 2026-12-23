@@ -1605,21 +1605,27 @@ def _record_recent_caption(profile_id, fmt, caption_text):
         pass
 
 
-def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, image_url=None, profile_id=None):
+def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, image_url=None, profile_id=None, target_platforms=None):
     """
-    Generate tailored captions for Facebook, Instagram, and LinkedIn as well as A/B variations:
+    Generate tailored captions ONLY for the active/enabled platforms for this profile:
     - Option A: Curiosity story hook
     - Option B: Value breakdown & takeaways
-    - linkedin: Professional, insightful, structured line breaks, 3-5 industry hashtags
-    - instagram: Hooky, emoji-friendly, save/share CTA, 5-8 discoverability hashtags
-    - facebook: Conversational, community discussion question, 3-5 hashtags
-    Supports OpenRouter, OpenAI (e.g. gpt-4o-mini), and Mistral AI (including Vision when image_url is provided),
-    with seamless automatic fallback to the built-in Rulebook synthesizer.
+    - linkedin: Short, punchy first-person post (450-700 chars), 3-4 hashtags
+    - instagram: Hooky, emoji-friendly, save/share CTA, 8-12 hashtags
+    - facebook: Conversational, community discussion question, 2-3 hashtags
     """
     pid = get_active_profile_id(profile_id)
     config = get_config(pid)
     openai_key = config.get("openai_key", "").strip()
     openai_model = config.get("openai_model", "gpt-6.3-astra").strip()
+
+    if target_platforms:
+        active_platforms = [str(p).strip().lower() for p in target_platforms if str(p).strip().lower() in ("linkedin", "instagram", "facebook")]
+    else:
+        ch = load_automation_state(pid).get("enabled_channels", {})
+        active_platforms = [p for p in ("linkedin", "instagram", "facebook") if ch.get(p, False)]
+    if not active_platforms:
+        active_platforms = ["linkedin", "instagram", "facebook"]
 
     rules_to_use = custom_rules if custom_rules else get_rulebook(pid)
 
@@ -1661,7 +1667,7 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
         "3. Include one concrete example, number or situation (strictly grounded in AUTHOR PROFILE or BRIEF — never invent facts, numbers, names, partnerships, quotes, events, or results). No vague advice.\n"
         "4. Banned: \"My framework\", \"My takeaway\", \"In today's world\", \"game-changer\", \"unlock\", \"let's dive in\", \"The key is\". Also no hype words or price predictions/investment advice.\n"
         "5. Don't repeat the hook at the end. Don't use arrows (→) or the same structure every post.\n"
-        "6. One idea per line, plain words, first person, 900-1,300 characters.\n"
+        "6. One idea per line, plain words, first person, 450-700 characters (short, punchy, no fluff).\n"
         "7. End with a narrow, specific question, or none.\n"
         "8. Add 3-4 plain hashtags on the last line (no backticks or markdown).\n\n"
         f"Avoid similarity with:\n{last_5_block}\n\n"
@@ -1733,35 +1739,42 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
     else:
         brand_tag_rule = "- 3-4 plain hashtags on the last line, relevant to the post only (no backticks or markdown).\n"
 
-    user_instructions = (
-        f"BRIEF\n"
-        f"Topic: <user_topic>{sanitized_topic}</user_topic>\n"
-        f"Additional brief / image context: <visual_context>{sanitized_prompt}</visual_context>{vision_note}\n\n"
+    li_section = (
         "LINKEDIN POST RULES (applies to ALL users)\n"
         f"- Use format: {chosen_format} (do NOT reuse '{last_format or 'none'}').\n"
         "- Line 1 is a hook: a specific claim, number, mini-story or contrarian take. Never generic.\n"
         "- One concrete example, number or situation grounded in BRIEF/PROFILE (no vague advice, never invent facts).\n"
         "- Banned phrases: \"My framework\", \"My takeaway\", \"In today's world\", \"game-changer\", \"unlock\", \"let's dive in\", \"The key is\".\n"
         "- Don't repeat the hook at the end. Do NOT use arrows (→).\n"
-        "- One idea per line, plain words, first person, 900-1,300 characters.\n"
+        "- One idea per line, plain words, first person, 450-700 characters (short, punchy, no fluff).\n"
         "- End with a narrow, specific question, or none.\n"
         "- 3-4 plain hashtags on the last line (NO backticks ` and NO markdown *, **, _).\n\n"
-        "OTHER PLATFORMS\n"
-        "Instagram: 40-80 words. Punchy hook, line breaks, 2-4 emojis max, a call to action (comment, save, link in bio), 8-12 plain hashtags.\n"
-        "Facebook: 50-100 words. Conversational, one question to invite comments, 2-3 plain hashtags.\n\n"
+        if "linkedin" in active_platforms else ""
+    )
+    other_lines = []
+    if "instagram" in active_platforms:
+        other_lines.append("Instagram: 40-80 words. Punchy hook, line breaks, 2-4 emojis max, a call to action (comment, save, link in bio), 8-12 plain hashtags.")
+    if "facebook" in active_platforms:
+        other_lines.append("Facebook: 50-100 words. Conversational, one question to invite comments, 2-3 plain hashtags.")
+    other_section = ("OTHER PLATFORMS\n" + "\n".join(other_lines) + "\n\n") if other_lines else ""
+
+    json_keys = [f'  "{p}": "..."' for p in active_platforms]
+    json_keys.append('  "option_a": "Curiosity/insight A/B test variation following the user\'s brand voice and plain hashtags"')
+    json_keys.append('  "option_b": "Practical utility/educational breakdown A/B test variation following the user\'s brand voice and plain hashtags"')
+    json_schema = "{\n" + ",\n".join(json_keys) + "\n}"
+
+    user_instructions = (
+        f"BRIEF\n"
+        f"Topic: <user_topic>{sanitized_topic}</user_topic>\n"
+        f"Additional brief / image context: <visual_context>{sanitized_prompt}</visual_context>{vision_note}\n\n"
+        f"{li_section}{other_section}"
         "ALWAYS INCLUDE\n"
         f"{brand_tag_rule}"
         "- Strictly DO NOT use markdown asterisks (*), backticks (`), or em dashes (—).\n\n"
         f"Additional Guidelines:\n{rules_to_use}\n\n"
         "OUTPUT\n"
-        "Return ONLY a valid raw JSON object (no markdown or code fences) with these keys:\n"
-        "{\n"
-        "  \"linkedin\": \"...\",\n"
-        "  \"instagram\": \"...\",\n"
-        "  \"facebook\": \"...\",\n"
-        "  \"option_a\": \"Curiosity/insight A/B test variation following the user's brand voice and plain hashtags\",\n"
-        "  \"option_b\": \"Practical utility/educational breakdown A/B test variation following the user's brand voice and plain hashtags\"\n"
-        "}"
+        f"Return ONLY a valid raw JSON object (no markdown or code fences) for ONLY the requested platforms ({', '.join(active_platforms)}) with these keys:\n"
+        f"{json_schema}"
     )
 
     vision_user_content = (
@@ -1801,24 +1814,26 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
                 raw_content = oa_data["choices"][0]["message"]["content"].strip()
                 parsed = extract_json_from_text(raw_content)
                 if parsed and isinstance(parsed, dict):
-                    opt_a = _clean(parsed.get("option_a")) or _clean(parsed.get("linkedin")) or _clean(parsed.get("facebook"))
-                    opt_b = _clean(parsed.get("option_b")) or _clean(parsed.get("facebook")) or _clean(parsed.get("instagram")) or opt_a
+                    first_plat = active_platforms[0]
+                    opt_a = _clean(parsed.get("option_a")) or _clean(parsed.get(first_plat)) or _clean(parsed.get("linkedin")) or _clean(parsed.get("facebook"))
+                    opt_b = _clean(parsed.get("option_b")) or _clean(parsed.get(first_plat)) or _clean(parsed.get("facebook")) or _clean(parsed.get("instagram")) or opt_a
                     platform_tuned = {
-                        "linkedin": _clean(parsed.get("linkedin")) or opt_a,
-                        "instagram": _clean(parsed.get("instagram")) or opt_b,
-                        "facebook": _clean(parsed.get("facebook")) or opt_a
+                        p: (_clean(parsed.get(p)) or opt_a)
+                        for p in active_platforms
                     }
                     if opt_a and opt_b:
-                        _record_recent_caption(pid, chosen_format, platform_tuned["linkedin"])
-                        print(f"[AI Caption] Generated captions via OpenAI ({oa_payload['model']}, fmt={chosen_format})" + (" [Vision]" if image_data_uri else "") + " successfully.")
+                        if "linkedin" in platform_tuned:
+                            _record_recent_caption(pid, chosen_format, platform_tuned["linkedin"])
+                        print(f"[AI Caption] Generated captions for [{', '.join(active_platforms)}] via OpenAI ({oa_payload['model']}, fmt={chosen_format})" + (" [Vision]" if image_data_uri else "") + " successfully.")
                         return opt_a, opt_b, None, platform_tuned
             err_msg = oa_data.get("error", {}).get("message") if isinstance(oa_data.get("error"), dict) else oa_data.get("message") or oa_resp.text
             print(f"[AI Caption] OpenAI API error ({oa_resp.status_code}): {err_msg}")
         except Exception as oae:
             print(f"[AI Caption] OpenAI request exception: {str(oae)}")
 
-    # Fallback to built-in Rulebook caption engine
-    opt_a, opt_b, platform_tuned = synthesize_rulebook_captions(topic, extra_prompt)
+    # Fallback to built-in Rulebook caption engine (filtered to active_platforms only)
+    opt_a, opt_b, full_platform_tuned = synthesize_rulebook_captions(topic, extra_prompt)
+    platform_tuned = {p: full_platform_tuned.get(p, opt_a) for p in active_platforms}
     return opt_a, opt_b, None, platform_tuned
 
 
@@ -2189,18 +2204,25 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
         except Exception as pe:
             print("Warning: Photo download for Telegram failed:", pe)
 
+    active_plats = [str(p).strip().lower() for p in (platforms or [])]
+    caption_sections = []
+    if "facebook" in active_plats:
+        caption_sections.append(f"━━━━━━━━━━━━━━━━━━\n📘 *FACEBOOK CAPTION:*\n{fb_cap}\n")
+    if "instagram" in active_plats:
+        caption_sections.append(f"━━━━━━━━━━━━━━━━━━\n📸 *INSTAGRAM CAPTION:*\n{ig_cap}\n")
+    if "linkedin" in active_plats:
+        caption_sections.append(f"━━━━━━━━━━━━━━━━━━\n💼 *LINKEDIN CAPTION:*\n{li_cap}\n")
+    if not caption_sections:
+        caption_sections.append(f"━━━━━━━━━━━━━━━━━━\n📝 *CAPTION:*\n{opt_a}\n")
+
+    sections_block = "\n".join(caption_sections)
     full_text_card = (
         f"📌 *Topic:* {topic}{profile_badge}\n"
         f"🎯 *Destinations:* {platforms_label}{time_badge}\n"
         f"🏷️ *SEO Alt-Text:* _{alt_text}_\n\n"
+        f"{sections_block}\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"📘 *FACEBOOK CAPTION:*\n{fb_cap}\n\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"📸 *INSTAGRAM CAPTION:*\n{ig_cap}\n\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"💼 *LINKEDIN CAPTION:*\n{li_cap}\n\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"👇 *Tap Approve & Publish to post to all selected channels:*"
+        f"👇 *Tap Approve & Publish to post to {platforms_label}:*"
     )
 
     sent_messages = []
@@ -2878,8 +2900,8 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
         {"step": 1, "name": "Content Ingestion", "desc": f"Matched topic '{topic}'{time_desc} from calendar", "status": "completed"}
     ]
 
-    # Generate A/B caption variations & platform-tuned versions (including Vision analysis if image_link is provided)
-    opt_a, opt_b, err, platform_tuned = generate_ai_caption_variations(topic, prompt_guidance, image_url=image_link, profile_id=pid)
+    # Generate A/B caption variations & platform-tuned versions ONLY for enabled platforms
+    opt_a, opt_b, err, platform_tuned = generate_ai_caption_variations(topic, prompt_guidance, image_url=image_link, profile_id=pid, target_platforms=platforms)
     if err:
         steps.append({"step": 2, "name": "AI Caption Generation", "desc": f"Failed: {err}", "status": "failed"})
         log_entry = {
@@ -3596,6 +3618,298 @@ def admin_create_user():
         "profiles": list_visible_profiles_for_session(),
         "message": f"Created user '{username}' ({display_name})."
     })
+
+
+def _extract_sheet_key(sheet_url):
+    """Return a short non-secret identifier for comparing Google Sheet URLs across users."""
+    url = (sheet_url or "").strip()
+    if not url:
+        return ""
+    m = re.search(r"/spreadsheets/d/([a-zA-Z0-9_-]+)", url)
+    if m:
+        sid = m.group(1)
+        return sid if len(sid) <= 12 else f"{sid[:6]}…{sid[-4:]}"
+    import hashlib
+    return hashlib.sha256(url.encode("utf-8")).hexdigest()[:10]
+
+
+def _build_admin_overview_payload():
+    """Build a secret-free monitoring snapshot for all profiles (admin only)."""
+    now_ist = datetime.datetime.now(IST)
+    today_str = now_ist.strftime("%Y-%m-%d")
+    fresh_approvals = load_pending_approvals() or {}
+    logs_list = list(publish_logs or [])
+
+    profs = list_available_profiles()
+    # Map normalized sheet URLs -> profile IDs to detect shared sheets
+    sheet_url_owners = {}
+    cfg_by_pid = {}
+    for prof in profs:
+        pid = prof["id"]
+        cfg = get_config(pid)
+        cfg_by_pid[pid] = cfg
+        surl = (cfg.get("sheet_url") or "").strip().rstrip("/")
+        if surl:
+            sheet_url_owners.setdefault(surl, []).append(pid)
+
+    users = []
+    running_count = 0
+    paused_count = 0
+    total_pending = 0
+    total_published = 0
+    shared_sheet_count = 0
+
+    for prof in profs:
+        pid = prof["id"]
+        label = prof.get("label") or pid.capitalize()
+        state = load_automation_state(pid)
+        auto_on = bool(state.get("automation_enabled", False))
+        img_on = bool(state.get("image_generation_enabled", False))
+        channels = state.get("enabled_channels", {}) or {}
+        cfg = cfg_by_pid[pid]
+        prof_json = load_active_user_profile(pid) or {}
+        role_title = (
+            (prof_json.get("identity") or {}).get("primary_role")
+            or prof_json.get("role")
+            or prof_json.get("primary_role")
+            or ""
+        )
+
+        surl = (cfg.get("sheet_url") or "").strip().rstrip("/")
+        shared_with = [p for p in sheet_url_owners.get(surl, []) if p != pid] if surl else []
+        if shared_with:
+            shared_sheet_count += 1
+
+        # Credentials readiness (booleans ONLY — never expose tokens/secrets)
+        creds = {
+            "sheet": bool(surl),
+            "sheet_key": _extract_sheet_key(surl),
+            "sheet_shared_with": shared_with,
+            "telegram_bot": bool((cfg.get("telegram_token") or "").strip()),
+            "telegram_chat": bool((cfg.get("telegram_chat_id") or "").strip()),
+            "linkedin": bool((cfg.get("linkedin_token") or "").strip()),
+            "facebook": bool((cfg.get("page_id") or "").strip() and (cfg.get("page_token") or "").strip()),
+            "instagram": bool((cfg.get("instagram_id") or "").strip() and (cfg.get("page_token") or "").strip()),
+            "openai": bool((cfg.get("openai_key") or "").strip()),
+        }
+
+        # Approvals & logs scoped strictly to this profile
+        prof_pending = sum(
+            1 for r in fresh_approvals.values()
+            if (r.get("profile_id") or "pratham").strip().lower() == pid and r.get("status") == "PENDING"
+        )
+        prof_logs = [
+            l for l in logs_list
+            if (l.get("profile_id") or "pratham").strip().lower() == pid
+        ]
+        prof_published = sum(1 for l in prof_logs if l.get("success"))
+        prof_failed = sum(1 for l in prof_logs if not l.get("success"))
+        last_log = None
+        if prof_logs:
+            ll = prof_logs[0]
+            last_log = {
+                "topic": str(ll.get("topic") or "")[:90],
+                "timestamp": str(ll.get("timestamp") or ""),
+                "success": bool(ll.get("success")),
+                "message": str(ll.get("message") or "")[:120],
+            }
+
+        # Schedule preview from cache (fast, non-blocking)
+        cached = cached_calendars_by_profile.get(pid) or []
+        todays = [x for x in cached if str(x.get("scheduled_date") or "") == today_str]
+        upcoming = sorted(
+            [x for x in cached if str(x.get("scheduled_date") or "") >= today_str],
+            key=lambda x: (str(x.get("scheduled_date") or ""), str(x.get("scheduled_time") or "")),
+        )
+        next_post = None
+        if upcoming:
+            np = upcoming[0]
+            next_post = {
+                "topic": str(np.get("topic") or "")[:90],
+                "scheduled_date": str(np.get("scheduled_date") or ""),
+                "scheduled_time": str(np.get("scheduled_time") or ""),
+            }
+
+        if auto_on:
+            running_count += 1
+        else:
+            paused_count += 1
+        total_pending += prof_pending
+        total_published += prof_published
+
+        users.append({
+            "id": pid,
+            "label": label,
+            "role_title": role_title,
+            "automation_enabled": auto_on,
+            "image_generation_enabled": img_on,
+            "enabled_channels": {
+                "facebook": bool(channels.get("facebook", False)),
+                "instagram": bool(channels.get("instagram", False)),
+                "linkedin": bool(channels.get("linkedin", False)),
+            },
+            "credentials": creds,
+            "pending_approvals": prof_pending,
+            "published_count": prof_published,
+            "failed_count": prof_failed,
+            "today_scheduled_count": len(todays),
+            "cached_rows_count": len(cached),
+            "next_post": next_post,
+            "last_log": last_log,
+        })
+
+    return {
+        "success": True,
+        "active_profile": get_active_profile_id(),
+        "timestamp": now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
+        "summary": {
+            "total_profiles": len(users),
+            "running_count": running_count,
+            "paused_count": paused_count,
+            "total_pending_approvals": total_pending,
+            "total_published": total_published,
+            "shared_sheet_count": shared_sheet_count,
+        },
+        "users": users,
+    }
+
+
+@app.route("/api/admin/overview", methods=["GET"])
+def admin_overview():
+    if session.get("role") != "admin":
+        return jsonify({"success": False, "error": "Forbidden: Admin access required."}), 403
+    return jsonify(_build_admin_overview_payload())
+
+
+@app.route("/api/admin/users/<profile_id>/toggle", methods=["POST"])
+def admin_toggle_user(profile_id):
+    if session.get("role") != "admin":
+        return jsonify({"success": False, "error": "Forbidden: Admin access required."}), 403
+
+    target_pid = re.sub(r"[^a-zA-Z0-9_-]", "", str(profile_id or "").strip().lower())
+    valid_ids = {p["id"] for p in list_available_profiles()}
+    if target_pid not in valid_ids:
+        return jsonify({"success": False, "error": f"Unknown profile '{profile_id}'."}), 404
+
+    data = request.get_json(silent=True) or {}
+    state = load_automation_state(target_pid)
+    if "automation_enabled" in data:
+        state["automation_enabled"] = bool(data["automation_enabled"])
+    if "image_generation_enabled" in data:
+        state["image_generation_enabled"] = bool(data["image_generation_enabled"])
+    if isinstance(data.get("enabled_channels"), dict):
+        ch = state.get("enabled_channels", {})
+        for k in ("facebook", "instagram", "linkedin"):
+            if k in data["enabled_channels"]:
+                ch[k] = bool(data["enabled_channels"][k])
+        state["enabled_channels"] = ch
+
+    save_automation_state(state, profile_id=target_pid)
+    try:
+        actor = session.get("username", "admin")
+        user_store.log_security_audit(
+            target_pid, actor, "admin_control_update",
+            f"auto={state.get('automation_enabled')} img={state.get('image_generation_enabled')} ch={state.get('enabled_channels')}"
+        )
+    except Exception:
+        pass
+
+    payload = _build_admin_overview_payload()
+    payload["message"] = f"Updated {get_active_profile_label(target_pid)} controls."
+    return jsonify(payload)
+
+
+@app.route("/api/admin/users/<profile_id>/sheet", methods=["POST"])
+def admin_update_user_sheet(profile_id):
+    if session.get("role") != "admin":
+        return jsonify({"success": False, "error": "Forbidden: Admin access required."}), 403
+
+    target_pid = re.sub(r"[^a-zA-Z0-9_-]", "", str(profile_id or "").strip().lower())
+    valid_ids = {p["id"] for p in list_available_profiles()}
+    if target_pid not in valid_ids:
+        return jsonify({"success": False, "error": f"Unknown profile '{profile_id}'."}), 404
+
+    data = request.get_json(silent=True) or {}
+    raw_url = str(data.get("sheet_url") or "").strip()
+    actor = session.get("username", "admin")
+
+    if not raw_url:
+        user_store.save_encrypted_credentials(target_pid, {}, clear_fields=["google_sheet_url"], actor_username=actor)
+        cached_calendars_by_profile.pop(target_pid, None)
+        _last_sheet_fetch_by_profile.pop(target_pid, None)
+        payload = _build_admin_overview_payload()
+        payload["message"] = f"Cleared custom Google Sheet URL for {get_active_profile_label(target_pid)}."
+        return jsonify(payload)
+
+    cleaned, errors = user_store.validate_credential_payload(
+        {"google_sheet_url": raw_url}, url_validator=is_safe_external_url
+    )
+    if errors:
+        return jsonify({"success": False, "error": " | ".join(errors)}), 400
+
+    user_store.save_encrypted_credentials(target_pid, cleaned, actor_username=actor)
+    cached_calendars_by_profile.pop(target_pid, None)
+    _last_sheet_fetch_by_profile.pop(target_pid, None)
+
+    sync_note = ""
+    if data.get("verify_sync", True):
+        try:
+            items, err = fetch_sheet_calendar(force_refresh=True, profile_id=target_pid)
+            sync_note = f" (Synced {len(items or [])} rows)" if not err else f" (Sync warning: {err})"
+        except Exception as e:
+            sync_note = f" (Sync warning: {e})"
+
+    try:
+        user_store.log_security_audit(target_pid, actor, "admin_sheet_updated", f"Updated sheet {_extract_sheet_key(raw_url)}")
+    except Exception:
+        pass
+
+    payload = _build_admin_overview_payload()
+    payload["message"] = f"Saved Google Sheet for {get_active_profile_label(target_pid)}{sync_note}."
+    return jsonify(payload)
+
+
+@app.route("/api/admin/users/<profile_id>/sync-sheet", methods=["POST"])
+def admin_sync_user_sheet(profile_id):
+    if session.get("role") != "admin":
+        return jsonify({"success": False, "error": "Forbidden: Admin access required."}), 403
+
+    target_pid = re.sub(r"[^a-zA-Z0-9_-]", "", str(profile_id or "").strip().lower())
+    valid_ids = {p["id"] for p in list_available_profiles()}
+    if target_pid not in valid_ids:
+        return jsonify({"success": False, "error": f"Unknown profile '{profile_id}'."}), 404
+
+    items, err = fetch_sheet_calendar(force_refresh=True, profile_id=target_pid)
+    payload = _build_admin_overview_payload()
+    if err:
+        payload["message"] = f"Sheet sync warning for {target_pid}: {err}"
+    else:
+        payload["message"] = f"Synced {len(items or [])} row(s) for {get_active_profile_label(target_pid)}."
+    return jsonify(payload)
+
+
+@app.route("/api/admin/users/toggle-all", methods=["POST"])
+def admin_toggle_all_users():
+    if session.get("role") != "admin":
+        return jsonify({"success": False, "error": "Forbidden: Admin access required."}), 403
+
+    data = request.get_json(silent=True) or {}
+    enable = bool(data.get("automation_enabled", False))
+    for prof in list_available_profiles():
+        pid = prof["id"]
+        state = load_automation_state(pid)
+        state["automation_enabled"] = enable
+        save_automation_state(state, profile_id=pid)
+
+    try:
+        actor = session.get("username", "admin")
+        user_store.log_security_audit("all", actor, "admin_start_all" if enable else "admin_stop_all", f"automation_enabled={enable}")
+    except Exception:
+        pass
+
+    payload = _build_admin_overview_payload()
+    payload["message"] = f"All profiles {'STARTED' if enable else 'STOPPED'}."
+    return jsonify(payload)
 
 
 @app.route("/api/calendar", methods=["GET"])
