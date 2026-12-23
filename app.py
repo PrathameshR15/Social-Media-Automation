@@ -424,7 +424,7 @@ LOGIN_TEMPLATE = """
     <form method="post">
       <div class="input-group">
         <label for="username">Username</label>
-        <input type="text" id="username" name="username" placeholder="e.g. pratham, rahul, admin" required autofocus autocomplete="username" />
+        <input type="text" id="username" name="username" placeholder="Enter username" required autofocus autocomplete="username" />
       </div>
       <div class="input-group">
         <label for="password">Password</label>
