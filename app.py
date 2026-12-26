@@ -534,12 +534,24 @@ def _read_raw_automation_state():
     return {}
 
 
+def _normalize_auto_topic_time(val, default="08:30"):
+    s = str(val or "").strip()
+    m = re.match(r"^(\d{1,2}):(\d{2})$", s)
+    if not m:
+        return default
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if 0 <= hh <= 23 and 0 <= mm <= 59:
+        return f"{hh:02d}:{mm:02d}"
+    return default
+
+
 def load_automation_state(profile_id=None):
     default_channels = {"facebook": True, "instagram": True, "linkedin": True}
     defaults = {
         "automation_enabled": True,
         "image_generation_enabled": True,
         "auto_topic_enabled": False,
+        "auto_topic_time": f"{AUTO_TOPIC_HOUR:02d}:{AUTO_TOPIC_MINUTE:02d}" if "AUTO_TOPIC_HOUR" in globals() else "08:30",
         "enabled_channels": dict(default_channels),
         "disabled_items": {}
     }
@@ -577,6 +589,7 @@ def save_automation_state(state, profile_id=None):
             "automation_enabled": bool(state.get("automation_enabled", True)),
             "image_generation_enabled": bool(state.get("image_generation_enabled", True)),
             "auto_topic_enabled": bool(state.get("auto_topic_enabled", False)),
+            "auto_topic_time": _normalize_auto_topic_time(state.get("auto_topic_time"), "08:30"),
             "enabled_channels": dict(state.get("enabled_channels") or {"facebook": True, "instagram": True, "linkedin": True}),
             "disabled_items": dict(state.get("disabled_items") or {}),
         }
@@ -3318,6 +3331,7 @@ def get_automation_status():
         "automation_enabled": state.get("automation_enabled", True),
         "image_generation_enabled": state.get("image_generation_enabled", True),
         "auto_topic_enabled": bool(state.get("auto_topic_enabled", False)),
+        "auto_topic_time": _normalize_auto_topic_time(state.get("auto_topic_time"), "08:30"),
         "enabled_channels": state.get("enabled_channels", {"facebook": True, "instagram": True, "linkedin": True}),
         "active_profile": get_active_profile_id(),
         "profiles": list_visible_profiles_for_session(),
@@ -3368,16 +3382,22 @@ def toggle_auto_topic():
     data = request.get_json(silent=True) or {}
     if "enabled" in data:
         new_val = bool(data["enabled"])
+    elif "auto_topic_time" in data:
+        new_val = bool(state.get("auto_topic_enabled", False))
     else:
         new_val = not bool(state.get("auto_topic_enabled", False))
 
     state["auto_topic_enabled"] = new_val
+    if "auto_topic_time" in data:
+        state["auto_topic_time"] = _normalize_auto_topic_time(data.get("auto_topic_time"), state.get("auto_topic_time", "08:30"))
     save_automation_state(state, profile_id=pid)
+    t_str = _normalize_auto_topic_time(state.get("auto_topic_time"), "08:30")
     return jsonify({
         "success": True,
         "profile_id": pid,
         "auto_topic_enabled": new_val,
-        "message": f"Auto-Topic Discovery turned {'ON (90-day no-repeat)' if new_val else 'OFF'}."
+        "auto_topic_time": t_str,
+        "message": f"Auto-Topic Discovery: {'ON' if new_val else 'OFF'} (daily at {t_str} IST, 90-day no-repeat)."
     })
 
 
@@ -3831,6 +3851,7 @@ def _build_admin_overview_payload():
             "automation_enabled": auto_on,
             "image_generation_enabled": img_on,
             "auto_topic_enabled": bool(state.get("auto_topic_enabled", False)),
+            "auto_topic_time": _normalize_auto_topic_time(state.get("auto_topic_time"), "08:30"),
             "enabled_channels": {
                 "facebook": bool(channels.get("facebook", False)),
                 "instagram": bool(channels.get("instagram", False)),
@@ -3887,6 +3908,8 @@ def admin_toggle_user(profile_id):
         state["image_generation_enabled"] = bool(data["image_generation_enabled"])
     if "auto_topic_enabled" in data:
         state["auto_topic_enabled"] = bool(data["auto_topic_enabled"])
+    if "auto_topic_time" in data:
+        state["auto_topic_time"] = _normalize_auto_topic_time(data.get("auto_topic_time"), state.get("auto_topic_time", "08:30"))
     if isinstance(data.get("enabled_channels"), dict):
         ch = state.get("enabled_channels", {})
         for k in ("facebook", "instagram", "linkedin"):
@@ -4079,6 +4102,49 @@ def _is_duplicate_topic(candidate_title, recent_topics, threshold=0.60):
     return False
 
 
+RECENT_DOMAINS_FILE = os.path.join(os.path.dirname(__file__), "trend_reports", ".recent_domains.json")
+
+
+def _load_recent_domains(profile_id, limit=3):
+    pid = get_active_profile_id(profile_id)
+    try:
+        if os.path.exists(RECENT_DOMAINS_FILE):
+            with open(RECENT_DOMAINS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                items = data.get(pid, []) if isinstance(data, dict) else []
+                return [str(x).strip() for x in items if str(x).strip()][:limit]
+    except Exception:
+        pass
+    return []
+
+
+def _record_recent_domain(profile_id, domain):
+    pid = get_active_profile_id(profile_id)
+    dom = str(domain or "").strip()
+    if not dom:
+        return
+    try:
+        os.makedirs(os.path.dirname(RECENT_DOMAINS_FILE), exist_ok=True)
+        data = {}
+        if os.path.exists(RECENT_DOMAINS_FILE):
+            try:
+                with open(RECENT_DOMAINS_FILE, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        data = loaded
+            except Exception:
+                data = {}
+        items = data.get(pid, []) if isinstance(data.get(pid), list) else []
+        items.insert(0, dom)
+        data[pid] = items[:8]
+        tmp = f"{RECENT_DOMAINS_FILE}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, RECENT_DOMAINS_FILE)
+    except Exception:
+        pass
+
+
 def run_auto_topic_for_profile(profile_id, force=False):
     """
     Discover a fresh topic via OpenAI Web Search, filter out anything used by this
@@ -4113,9 +4179,19 @@ def run_auto_topic_for_profile(profile_id, force=False):
             pass
 
     recent_topics = _get_recent_user_topics(pid, days=AUTO_TOPIC_DEDUP_DAYS)
+    recent_domains = _load_recent_domains(pid, limit=3)
     profile_data = load_active_user_profile(pid)
     today_event = trend_research.get_event_for_date(today_str)
     event_query = today_event["tech_query"] if today_event else ""
+    diversity_query = ""
+    if recent_domains and not today_event:
+        diversity_query = (
+            f"IMPORTANT DIVERSITY RULE: Recently posted domains for this profile were: {', '.join(recent_domains)}. "
+            "Do NOT pick the same domain again today — explore fresh, high-value trending stories from ANY OTHER "
+            "relevant area of modern technology or business (AI, Agentic AI, Cybersecurity, Cloud, Semiconductors, "
+            "Quantum, Robotics, Startups, SaaS, Digital Policy, FinTech, Payments, Digital Identity, etc.)."
+        )
+    combined_query = " ".join(p for p in (event_query, diversity_query) if p).strip()
     if today_event:
         print(f"🎉 [Auto-Topic:{pid}] Big event detected ({today_event['name']}) — steering research to event-specific tech angle.", flush=True)
     report = trend_research.research_and_analyze_trends(
@@ -4123,24 +4199,29 @@ def run_auto_topic_for_profile(profile_id, force=False):
         model=openai_model,
         profile_id=pid,
         profile_data=profile_data,
-        custom_query=event_query,
+        custom_query=combined_query,
         days_back=AUTO_TOPIC_LOOKBACK_DAYS,
         max_topics=5,
         candidate_count=8,
         save_report=True,
     )
     candidates = report.get("selected_topics") or []
-    chosen = None
-    for cand in candidates:
-        if not _is_duplicate_topic(cand.get("title"), recent_topics):
-            chosen = cand
-            break
+    recent_dom_set = {d.lower() for d in recent_domains}
+    non_dup_candidates = [c for c in candidates if not _is_duplicate_topic(c.get("title"), recent_topics)]
+    # Prefer the highest-scored non-duplicate candidate from a domain NOT used in the last 3 posts
+    fresh_domain_candidates = [
+        c for c in non_dup_candidates
+        if str(c.get("domain") or "").strip().lower() not in recent_dom_set
+    ]
+    chosen = fresh_domain_candidates[0] if fresh_domain_candidates else (non_dup_candidates[0] if non_dup_candidates else None)
 
     if not chosen:
         return {
             "success": False,
             "error": f"No non-duplicate fresh topic found (checked against {len(recent_topics)} topics from the last {AUTO_TOPIC_DEDUP_DAYS} days)."
         }
+
+    _record_recent_domain(pid, chosen.get("domain"))
 
     brief = trend_research.build_caption_brief(chosen)
     if today_event:
@@ -4173,18 +4254,23 @@ def run_auto_topic_for_profile(profile_id, force=False):
 
 
 def check_and_run_auto_topics():
-    """Daily scheduler job: runs auto-topic discovery for profiles with automation + auto_topic ON."""
-    today_str = datetime.datetime.now(IST).strftime("%Y-%m-%d")
+    """Minute-level scheduler job: triggers each user's Auto-Topic at their custom IST time."""
+    now_ist = datetime.datetime.now(IST)
+    today_str = now_ist.strftime("%Y-%m-%d")
+    current_hhmm = now_ist.strftime("%H:%M")
     for prof in list_available_profiles():
         pid = prof["id"]
-        guard = f"{pid}_{today_str}"
-        if guard in _dispatched_auto_topics:
-            continue
         state = load_automation_state(pid)
         if not (state.get("automation_enabled", False) and state.get("auto_topic_enabled", False)):
             continue
+        target_hhmm = _normalize_auto_topic_time(state.get("auto_topic_time"), f"{AUTO_TOPIC_HOUR:02d}:{AUTO_TOPIC_MINUTE:02d}")
+        if current_hhmm != target_hhmm:
+            continue
+        guard = f"{pid}_{today_str}_{target_hhmm}"
+        if guard in _dispatched_auto_topics:
+            continue
         _dispatched_auto_topics.add(guard)
-        print(f"🔎 [Auto-Topic:{pid}] Starting daily research (90-day dedup)...", flush=True)
+        print(f"🔎 [Auto-Topic:{pid}] Triggering at custom time {target_hhmm} IST (90-day dedup + domain diversity)...", flush=True)
         threading.Thread(target=run_auto_topic_for_profile, args=(pid, False), daemon=True).start()
 
 
@@ -5387,7 +5473,7 @@ def cleanup_old_data(topic_days=None, image_days=None):
 if is_main_process():
     scheduler.add_job(func=check_and_auto_engage_comments, trigger="interval", minutes=2, id="lead_magnet_auto_engager")
     scheduler.add_job(func=cleanup_old_data, trigger="cron", hour=3, minute=30, id="data_retention_cleanup")
-    scheduler.add_job(func=check_and_run_auto_topics, trigger="cron", hour=AUTO_TOPIC_HOUR, minute=AUTO_TOPIC_MINUTE, id="daily_auto_topic_runner")
+    scheduler.add_job(func=check_and_run_auto_topics, trigger="interval", minutes=1, id="daily_auto_topic_runner")
     threading.Thread(target=cleanup_old_data, daemon=True).start()
 
 

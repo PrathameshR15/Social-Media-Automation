@@ -23,7 +23,7 @@
     "rahul": {
       "automation_enabled": false,
       "image_generation_enabled": true,
-      "auto_topic_enabled": false,
+      "auto_topic_enabled": true,
       "enabled_channels": {
         "facebook": false,
         "instagram": false,

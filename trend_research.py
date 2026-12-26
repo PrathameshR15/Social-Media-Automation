@@ -18,7 +18,17 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-DEFAULT_DOMAINS = ["AI", "Blockchain", "Web3", "RWA", "FinTech", "Technology"]
+DEFAULT_DOMAINS = [
+    "AI & Agentic AI",
+    "Trending Technology",
+    "Cybersecurity & Digital Trust",
+    "Cloud, Semiconductors & Infrastructure",
+    "FinTech & Digital Payments",
+    "Quantum, Robotics & Deep Tech",
+    "SaaS, Startups & Enterprise Tech",
+    "Tech Policy, Regulation & Digital Identity",
+    "Blockchain, Web3 & RWA",
+]
 TREND_REPORTS_DIR = os.path.join(os.path.dirname(__file__), "trend_reports")
 EVENTS_CALENDAR_FILE = os.path.join(os.path.dirname(__file__), "events_calendar.json")
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
@@ -361,7 +371,10 @@ def research_and_analyze_trends(
         f"Profile content pillars: {pillars_clause}{custom_clause}\n\n"
         "TASK:\n"
         f"1. Use web search to discover up to {candidate_count} recent, credible news items or trends "
-        "across AI, Blockchain, Web3, RWA (real-world asset tokenisation), FinTech, and technology.\n"
+        "across the FULL spectrum of modern technology — AI, Agentic AI, Cybersecurity, Cloud, Semiconductors, "
+        "Quantum, Robotics, SaaS, Startups, Tech Policy/Regulation, Digital Identity, FinTech, Payments, "
+        "Blockchain, Web3, and RWA (do NOT restrict yourself to blockchain or tokenization!).\n"
+        "   Ensure genuine variety across DIFFERENT domains among the candidates.\n"
         "2. For each candidate topic, analyse and score (integers 1-10):\n"
         "   - freshness (how recent and timely)\n"
         "   - credibility (authority of sources and corroboration)\n"
@@ -377,7 +390,7 @@ def research_and_analyze_trends(
         '  "selected_topics": [\n'
         "    {\n"
         '      "title": "Concise specific topic title",\n'
-        '      "domain": "AI | Blockchain | Web3 | RWA | FinTech | Technology",\n'
+        '      "domain": "Specific short domain label (e.g. AI, Cybersecurity, Semiconductors, Quantum, Cloud, FinTech, Policy, Robotics, SaaS, Blockchain, Web3, RWA)",\n'
         '      "summary": "2-3 factual sentences",\n'
         '      "scores": {\n'
         '        "freshness": 9,\n'

@@ -2445,13 +2445,17 @@
                   <span id="autoTopicStatusText" style="color: var(--danger);">OFF</span>
                 </div>
                 <div id="autoTopicDesc" style="font-size: 0.74rem; color: var(--text-muted);">
-                  Picks a fresh topic daily at 08:30 IST if your sheet is empty (no repeats for 3 months)
+                  Picks a fresh topic daily at your chosen IST time if your sheet is empty (no repeats for 3 months)
                 </div>
               </div>
             </div>
-            <button type="button" class="btn-spatial btn-glass-3d" style="padding: 6px 14px; font-size: 0.76rem;" onclick="runMyAutoTopicNow()">
-              Find Topic Now
-            </button>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <input type="time" id="autoTopicTimeInput" value="08:30" class="spatial-input" style="padding: 5px 8px; width: auto; font-size: 0.76rem;" title="Daily Auto-Topic time (IST)">
+              <button type="button" class="btn-spatial btn-glass-3d" style="padding: 6px 12px; font-size: 0.74rem;" onclick="saveAutoTopicTime()">Save Time</button>
+              <button type="button" class="btn-spatial btn-glass-3d" style="padding: 6px 14px; font-size: 0.76rem;" onclick="runMyAutoTopicNow()">
+                Find Topic Now
+              </button>
+            </div>
           </div>
 
           <!-- Discovered Topics Feed (Per User — from GET /api/trends) -->
@@ -4825,6 +4829,7 @@
               ${toggleChip('LI', !!ch.linkedin, '#0A66C2', `toggleAdminChannel('${pidJs}','linkedin',${!ch.linkedin})`)}
               ${toggleChip('Img', imgOn, '#6B5B95', `toggleAdminImage('${pidJs}',${!imgOn})`)}
               ${toggleChip('Auto-Topic', !!u.auto_topic_enabled, '#0F766E', `toggleAdminAutoTopic('${pidJs}',${!u.auto_topic_enabled})`)}
+              <input type="time" value="${escapeHtml(u.auto_topic_time || '08:30')}" onchange="setAdminAutoTopicTime('${pidJs}', this.value)" title="Auto-Topic daily time (IST)" style="margin-left:4px;padding:2px 5px;font-size:0.68rem;border:1px solid var(--border-panel);border-radius:6px;background:#fff;color:#1f2937;vertical-align:middle;">
             </td>
             <td style="padding: 10px; white-space: nowrap;">
               <div style="margin-bottom: 4px;">${sheetBadge} <span style="font-size:0.66rem;color:var(--text-muted);">${escapeHtml(cr.sheet_key || '')}</span></div>
@@ -4881,6 +4886,27 @@
         }
       } catch (err) {
         showToast('Error toggling AI image: ' + err.message, false);
+      }
+    }
+
+    async function setAdminAutoTopicTime(profileId, timeVal) {
+      if (!timeVal) return;
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(profileId)}/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ auto_topic_time: timeVal })
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderAdminOverview(data);
+          if (typeof syncAutomationStatusFromServer === 'function') syncAutomationStatusFromServer();
+          showToast(`${profileId} Auto-Topic time set to ${timeVal} IST`, true);
+        } else {
+          showToast(data.error || 'Failed to update time', false);
+        }
+      } catch (err) {
+        showToast('Error updating time: ' + err.message, false);
       }
     }
 
@@ -5089,13 +5115,42 @@
       }
     }
 
-    function syncAutoTopicUI(isEnabled) {
+    function syncAutoTopicUI(isEnabled, timeStr) {
       const sw = document.getElementById('autoTopicSwitch');
       const txt = document.getElementById('autoTopicStatusText');
+      const timeInput = document.getElementById('autoTopicTimeInput');
+      const desc = document.getElementById('autoTopicDesc');
       if (sw) sw.checked = !!isEnabled;
+      if (timeInput && timeStr) timeInput.value = timeStr;
       if (txt) {
         txt.textContent = isEnabled ? 'ON' : 'OFF';
         txt.style.color = isEnabled ? 'var(--success)' : 'var(--danger)';
+      }
+      if (desc && timeStr) {
+        desc.textContent = `Picks a fresh topic daily at ${timeStr} IST if your sheet is empty (no repeats for 3 months)`;
+      }
+    }
+
+    async function saveAutoTopicTime() {
+      const timeInput = document.getElementById('autoTopicTimeInput');
+      const tVal = timeInput ? timeInput.value : '';
+      if (!tVal) return showToast('Please pick a valid time.', false);
+      try {
+        const res = await fetch('/api/automation/toggle-auto-topic', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ auto_topic_time: tVal })
+        });
+        const data = await res.json();
+        if (data.success) {
+          syncAutoTopicUI(!!data.auto_topic_enabled, data.auto_topic_time);
+          showToast(data.message || `Saved time ${tVal} IST`, true);
+          if (currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
+        } else {
+          showToast(data.error || 'Failed to save time', false);
+        }
+      } catch (err) {
+        showToast('Error saving time: ' + err.message, false);
       }
     }
 
@@ -5228,7 +5283,7 @@
         if (data.success) {
           if (typeof syncAutomationUI === 'function') syncAutomationUI(data.automation_enabled !== false);
           if (typeof syncImageGenerationUI === 'function') syncImageGenerationUI(data.image_generation_enabled !== false);
-          if (typeof syncAutoTopicUI === 'function') syncAutoTopicUI(!!data.auto_topic_enabled);
+          if (typeof syncAutoTopicUI === 'function') syncAutoTopicUI(!!data.auto_topic_enabled, data.auto_topic_time);
           if (data.enabled_channels) syncChannelCheckboxes(data.enabled_channels);
           if (data.profiles) renderProfileSwitcher(data.profiles, data.active_profile);
         }
