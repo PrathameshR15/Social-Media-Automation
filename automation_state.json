@@ -7,7 +7,7 @@
     "linkedin": false
   },
   "disabled_items": {},
-  "active_profile": "ashish",
+  "active_profile": "rahul",
   "profiles": {
     "pratham": {
       "automation_enabled": false,
@@ -24,6 +24,7 @@
       "automation_enabled": false,
       "image_generation_enabled": true,
       "auto_topic_enabled": true,
+      "auto_topic_time": "08:30",
       "enabled_channels": {
         "facebook": false,
         "instagram": false,

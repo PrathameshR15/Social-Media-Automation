@@ -2474,6 +2474,27 @@
               <div style="font-size: 0.78rem; color: var(--text-muted); text-align: center; padding: 14px 8px;">No researched topics yet. Click <b>Search Trends</b> or <b>Find Topic Now</b>.</div>
             </div>
           </div>
+
+          <!-- Hybrid AI Cover Carousel Generator (Per User — PDF + 4:5 IG Slides) -->
+          <div id="carouselGeneratorPanel" style="background: #FFFCF5; border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 16px 18px; margin-top: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+              <div>
+                <div style="font-size: 0.88rem; font-weight: 800; color: var(--text-primary);">Hybrid Carousel Generator (PDF + IG Slides)</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">1 unique AI cover photo auto-themes all 5 slides — zero spelling errors, huge cost savings</div>
+              </div>
+              <button type="button" class="btn-spatial btn-glass-3d" style="padding: 5px 10px; font-size: 0.7rem;" onclick="loadLatestCarousel()">Refresh</button>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px;">
+              <input type="text" id="carouselTopicInput" class="spatial-input" placeholder="Topic (leave blank to use top Discovered Topic)" style="flex: 1 1 240px; padding: 7px 10px; font-size: 0.78rem;">
+              <select id="carouselQualitySelect" class="spatial-input" style="width: auto; padding: 7px 10px; font-size: 0.76rem;" title="AI cover image quality">
+                <option value="low">Cover: Low (cheapest)</option>
+                <option value="medium" selected>Cover: Medium (best)</option>
+                <option value="high">Cover: High (flagship)</option>
+              </select>
+              <button type="button" id="btnGenerateCarousel" class="btn-spatial btn-primary-3d" style="padding: 7px 14px; font-size: 0.76rem;" onclick="generateHybridCarouselUI()">Generate Carousel</button>
+            </div>
+            <div id="carouselPreviewBox" style="font-size: 0.76rem; color: var(--text-muted);">No carousel generated yet for this profile.</div>
+          </div>
         </div>
 
 
@@ -3080,6 +3101,7 @@
     function _loadTabData(tabId) {
       if (tabId === 'overview' && currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
       if (tabId === 'studio' && typeof loadDiscoveredTopics === 'function') loadDiscoveredTopics();
+      if (tabId === 'studio' && typeof loadLatestCarousel === 'function') loadLatestCarousel();
       if (tabId === 'calendar') loadCalendar();
       if (tabId === 'approvals') loadApprovals();
       if (tabId === 'vault') { loadUserSettings(); loadRulebook(); loadCredentials(); }
@@ -5070,6 +5092,7 @@
           if (typeof loadApprovals === 'function') loadApprovals();
           if (typeof loadUserSettings === 'function') loadUserSettings();
           if (typeof loadDiscoveredTopics === 'function') loadDiscoveredTopics();
+          if (typeof loadLatestCarousel === 'function') loadLatestCarousel();
           if (currentUserRole === 'admin' && typeof loadAdminOverview === 'function') loadAdminOverview();
           const analyticsTab = document.getElementById('tab-analytics');
           if (analyticsTab && analyticsTab.classList.contains('active')) {
@@ -5248,6 +5271,82 @@
       }
     }
 
+    function renderCarouselPreview(car) {
+      const box = document.getElementById('carouselPreviewBox');
+      if (!box) return;
+      if (!car || !car.pdf_url) {
+        box.innerHTML = 'No carousel generated yet for this profile.';
+        return;
+      }
+      const slidesLinks = (car.slide_urls || []).map((u, i) =>
+        `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" style="font-size:0.7rem;font-weight:700;color:#0F766E;text-decoration:none;background:rgba(15,118,110,0.09);padding:3px 9px;border-radius:999px;">Slide ${i + 1}</a>`
+      ).join(' ');
+      const accent = (car.theme && car.theme.accent) ? escapeHtml(car.theme.accent) : '#0F766E';
+      box.innerHTML = `
+        <div style="background:#FAF6EE;border:1px solid var(--border-panel);border-radius:10px;padding:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+            <span style="font-size:0.76rem;font-weight:800;color:#1f2937;">${escapeHtml(car.topic || 'Carousel')}</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;font-size:0.68rem;color:var(--text-muted);">
+              <span style="width:10px;height:10px;border-radius:50%;background:${accent};display:inline-block;"></span>
+              Auto-themed · ${escapeHtml(car.image_quality || 'none')}
+            </span>
+          </div>
+          ${car.preview_url ? `<a href="${escapeHtml(car.preview_url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(car.preview_url)}" alt="Carousel preview" style="width:100%;border-radius:8px;border:1px solid var(--border-panel);margin-bottom:8px;display:block;"></a>` : ''}
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <a href="${escapeHtml(car.pdf_url)}" target="_blank" rel="noopener noreferrer" class="btn-spatial btn-primary-3d" style="padding:4px 12px;font-size:0.72rem;text-decoration:none;">Download LinkedIn PDF</a>
+            ${slidesLinks}
+          </div>
+        </div>
+      `;
+    }
+
+    async function loadLatestCarousel() {
+      try {
+        const res = await fetch('/api/carousel/list');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.success) {
+          const list = data.carousels || [];
+          renderCarouselPreview(list[0] || null);
+        }
+      } catch (err) {
+        console.error('Error loading carousel:', err);
+      }
+    }
+
+    async function generateHybridCarouselUI() {
+      const btn = document.getElementById('btnGenerateCarousel');
+      const topicEl = document.getElementById('carouselTopicInput');
+      const qEl = document.getElementById('carouselQualitySelect');
+      const box = document.getElementById('carouselPreviewBox');
+      if (btn) { btn.disabled = true; btn.textContent = 'Generating...'; }
+      if (box) box.innerHTML = 'Creating 5-slide outline + AI cover photo + auto-themed PDF &amp; PNGs (~25–35s)...';
+      try {
+        const res = await fetch('/api/carousel/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: topicEl ? topicEl.value.trim() : '',
+            image_quality: qEl ? qEl.value : 'medium',
+            use_ai_cover: true
+          })
+        });
+        const data = await res.json();
+        if (data.success && data.carousel) {
+          renderCarouselPreview(data.carousel);
+          showToast('Hybrid Carousel ready (PDF + 5 IG slides)!', true);
+        } else {
+          showToast(data.error || 'Carousel generation failed.', false);
+          loadLatestCarousel();
+        }
+      } catch (err) {
+        showToast('Carousel error: ' + err.message, false);
+        loadLatestCarousel();
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Generate Carousel'; }
+      }
+    }
+
     async function runTrendResearchNow() {
       const btn = document.getElementById('btnRunTrendSearch');
       const metaEl = document.getElementById('discoveredTopicsMeta');
@@ -5298,6 +5397,7 @@
     loadApprovals();
     loadLogs();
     loadDiscoveredTopics();
+    loadLatestCarousel();
 
     // Restore last active tab on refresh
     try {

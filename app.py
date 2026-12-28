@@ -21,6 +21,7 @@ from dotenv import load_dotenv
 from apscheduler.schedulers.background import BackgroundScheduler
 import user_store
 import trend_research
+import carousel_engine
 
 load_dotenv()
 
@@ -4505,6 +4506,65 @@ def build_trend_caption_brief():
         "brief": trend_research.build_caption_brief(topic_entry),
         "sources": topic_entry.get("sources") or [],
     })
+
+
+@app.route("/api/carousel/list", methods=["GET"])
+def api_list_carousels():
+    pid = get_active_profile_id()
+    static_root = os.path.join(app.root_path, "static")
+    items = carousel_engine.list_profile_carousels(static_root, pid, limit=8)
+    return jsonify({"success": True, "profile_id": pid, "carousels": items})
+
+
+@app.route("/api/carousel/generate", methods=["POST"])
+def api_generate_carousel():
+    pid = get_active_profile_id()
+    data = request.get_json(silent=True) or {}
+    topic = str(data.get("topic") or "").strip()[:300]
+    brief = str(data.get("brief") or "").strip()[:2000]
+    quality = str(data.get("image_quality") or "medium").strip().lower()
+    if quality not in ("low", "medium", "high"):
+        quality = "medium"
+    use_ai_cover = bool(data.get("use_ai_cover", True))
+
+    if not topic:
+        # Fallback to latest discovered topic for this profile if blank
+        rep = trend_research.load_latest_trend_report(pid) or {}
+        top_list = rep.get("selected_topics") or []
+        if top_list:
+            topic = str(top_list[0].get("title") or "").strip()
+            if not brief:
+                brief = trend_research.build_caption_brief(top_list[0])
+    if not topic:
+        return jsonify({"success": False, "error": "Please enter a topic or run Search Trends first."}), 400
+
+    cfg = get_config(pid)
+    openai_key = (cfg.get("openai_key") or "").strip()
+    openai_model = (cfg.get("openai_model") or "gpt-6.3-astra").strip() or "gpt-6.3-astra"
+    image_model = (cfg.get("openai_image_model") or "gpt-image-2.6-sunburst").strip() or "gpt-image-2.6-sunburst"
+    logo_path = os.path.join(app.root_path, "static", "brand-logo-black.png")
+    static_root = os.path.join(app.root_path, "static")
+
+    try:
+        result = carousel_engine.generate_hybrid_carousel(
+            topic=topic,
+            brief=brief,
+            openai_key=openai_key,
+            static_root=static_root,
+            profile_id=pid,
+            profile_name=get_active_profile_label(pid),
+            model=openai_model,
+            image_model=image_model,
+            image_quality=quality,
+            use_ai_cover=use_ai_cover,
+            logo_path=logo_path if os.path.exists(logo_path) else None,
+        )
+        return jsonify({"success": True, "profile_id": pid, "carousel": result})
+    except ValueError as e:
+        return jsonify({"success": False, "error": str(e)}), 400
+    except Exception as e:
+        print(f"[Carousel] Generation error for {pid}: {e}")
+        return jsonify({"success": False, "error": "Carousel generation failed. Check OpenAI API key and try again."}), 502
 
 
 @app.route("/api/run-today", methods=["POST"])
