@@ -546,6 +546,39 @@ def _normalize_auto_topic_time(val, default="08:30"):
     return default
 
 
+_VALID_WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_DEFAULT_CAROUSEL_DAYS = ["tue", "thu", "sat"]
+
+
+def _normalize_post_format_mode(val):
+    v = str(val or "image").strip().lower()
+    return v if v in ("image", "carousel", "weekly") else "image"
+
+
+def _normalize_carousel_days(val):
+    if not isinstance(val, list):
+        return list(_DEFAULT_CAROUSEL_DAYS)
+    cleaned = [str(d).strip().lower()[:3] for d in val if str(d).strip().lower()[:3] in _VALID_WEEKDAYS]
+    return list(dict.fromkeys(cleaned))
+
+
+def get_effective_post_format(profile_id=None, dt=None, sheet_override=None):
+    """Return 'carousel' or 'image' for the given profile/date (manual override or weekly schedule)."""
+    ov = str(sheet_override or "").strip().lower()
+    if ov in ("carousel", "image"):
+        return ov
+    st = load_automation_state(profile_id)
+    mode = _normalize_post_format_mode(st.get("post_format_mode"))
+    if mode == "carousel":
+        return "carousel"
+    if mode == "weekly":
+        now_dt = dt or datetime.datetime.now(IST)
+        day_key = _VALID_WEEKDAYS[now_dt.weekday()]
+        c_days = _normalize_carousel_days(st.get("carousel_days"))
+        return "carousel" if day_key in c_days else "image"
+    return "image"
+
+
 def load_automation_state(profile_id=None):
     default_channels = {"facebook": True, "instagram": True, "linkedin": True}
     defaults = {
@@ -553,6 +586,8 @@ def load_automation_state(profile_id=None):
         "image_generation_enabled": True,
         "auto_topic_enabled": False,
         "auto_topic_time": f"{AUTO_TOPIC_HOUR:02d}:{AUTO_TOPIC_MINUTE:02d}" if "AUTO_TOPIC_HOUR" in globals() else "08:30",
+        "post_format_mode": "image",
+        "carousel_days": list(_DEFAULT_CAROUSEL_DAYS),
         "enabled_channels": dict(default_channels),
         "disabled_items": {}
     }
@@ -591,6 +626,8 @@ def save_automation_state(state, profile_id=None):
             "image_generation_enabled": bool(state.get("image_generation_enabled", True)),
             "auto_topic_enabled": bool(state.get("auto_topic_enabled", False)),
             "auto_topic_time": _normalize_auto_topic_time(state.get("auto_topic_time"), "08:30"),
+            "post_format_mode": _normalize_post_format_mode(state.get("post_format_mode")),
+            "carousel_days": _normalize_carousel_days(state.get("carousel_days")),
             "enabled_channels": dict(state.get("enabled_channels") or {"facebook": True, "instagram": True, "linkedin": True}),
             "disabled_items": dict(state.get("disabled_items") or {}),
         }
@@ -2111,10 +2148,12 @@ def publish_to_instagram(caption, image_url, alt_text=None, profile_id=None):
         return False, None, f"Instagram API error: {str(e)}"
 
 
-def publish_to_linkedin(caption, image_url=None, alt_text=None, profile_id=None):
+def publish_to_linkedin(caption, image_url=None, alt_text=None, profile_id=None, carousel_pdf_url=None, carousel_title=None):
     """
-    Publish to LinkedIn Profile / Organization feed using LinkedIn UGC Posts API.
-    Supports text captions and image uploads.
+    Publish to LinkedIn Profile / Organization feed.
+    - When carousel_pdf_url is provided: publishes a NATIVE swipeable PDF Document Carousel
+      via LinkedIn REST Documents + Posts API (/rest/documents + /rest/posts).
+    - Otherwise: publishes a standard text or single-image post via UGC Posts API.
     """
     config = get_config(get_active_profile_id(profile_id))
     token = config["linkedin_token"]
@@ -2140,6 +2179,83 @@ def publish_to_linkedin(caption, image_url=None, alt_text=None, profile_id=None)
                 return False, None, f"LinkedIn user auth failed ({user_res.status_code}): {user_res.text}"
         except Exception as e:
             return False, None, f"LinkedIn connection error: {str(e)}"
+
+    # Native LinkedIn Document Carousel (swipeable multi-page PDF)
+    if carousel_pdf_url:
+        try:
+            pdf_bytes = load_image_bytes(carousel_pdf_url, timeout=30)
+            if not pdf_bytes or len(pdf_bytes) < 500:
+                return False, None, "Carousel PDF file could not be loaded for LinkedIn upload."
+
+            li_version = (os.getenv("LINKEDIN_API_VERSION") or "202610").strip()
+            rest_headers = {
+                "Authorization": f"Bearer {token}",
+                "X-Restli-Protocol-Version": "2.0.0",
+                "Linkedin-Version": li_version,
+                "Content-Type": "application/json",
+            }
+            # Step 1: Initialize document upload
+            init_res = requests.post(
+                "https://api.linkedin.com/rest/documents?action=initializeUpload",
+                headers=rest_headers,
+                json={"initializeUploadRequest": {"owner": author_urn}},
+                timeout=25,
+            )
+            if init_res.status_code not in (200, 201):
+                return False, None, f"LinkedIn document init failed ({init_res.status_code}): {init_res.text}"
+
+            init_val = (init_res.json() or {}).get("value") or {}
+            doc_urn = init_val.get("document")
+            upload_url = init_val.get("uploadUrl")
+            if not doc_urn or not upload_url:
+                return False, None, "LinkedIn document init response missing document URN or uploadUrl."
+
+            # Step 2: Upload raw PDF binary
+            up_res = requests.put(
+                upload_url,
+                data=pdf_bytes,
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Content-Type": "application/pdf",
+                },
+                timeout=45,
+            )
+            if up_res.status_code not in (200, 201):
+                return False, None, f"LinkedIn PDF binary upload failed ({up_res.status_code}): {up_res.text}"
+
+            # Step 3: Publish document post
+            doc_title = str(carousel_title or (caption.split("\n")[0] if caption else "Carousel"))[:100].strip() or "Carousel"
+            post_body = {
+                "author": author_urn,
+                "commentary": caption,
+                "visibility": "PUBLIC",
+                "distribution": {
+                    "feedDistribution": "MAIN_FEED",
+                    "targetEntities": [],
+                    "thirdPartyDistributionChannels": [],
+                },
+                "content": {
+                    "media": {
+                        "id": doc_urn,
+                        "title": doc_title,
+                    }
+                },
+                "lifecycleState": "PUBLISHED",
+                "isReshareDisabledByAuthor": False,
+            }
+            pub_res = requests.post(
+                "https://api.linkedin.com/rest/posts",
+                headers=rest_headers,
+                json=post_body,
+                timeout=30,
+            )
+            if pub_res.status_code in (200, 201):
+                post_urn = pub_res.headers.get("x-restli-id") or (pub_res.json().get("id") if pub_res.text else None) or doc_urn
+                public_url = f"https://www.linkedin.com/feed/update/{post_urn}/"
+                return True, post_urn, public_url
+            return False, None, f"LinkedIn document post failed ({pub_res.status_code}): {pub_res.text}"
+        except Exception as e:
+            return False, None, f"LinkedIn carousel publish error: {str(e)}"
 
     asset_urn = None
 
@@ -2232,7 +2348,7 @@ def parse_telegram_chat_ids(raw_chat_ids):
     return [c.strip() for c in str(raw_chat_ids or "").split(",") if c.strip()]
 
 
-def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platforms, alt_text="", scheduled_time="", platform_captions=None, profile_label=None, profile_id=None):
+def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platforms, alt_text="", scheduled_time="", platform_captions=None, profile_label=None, profile_id=None, post_format="image", carousel_meta=None):
     """
     Sends the generated platform-specific captions (Facebook, Instagram, LinkedIn) to all configured
     Telegram Chat IDs (e.g., personal DM + approval group) with inline Approve & Publish and Reject buttons.
@@ -2266,12 +2382,34 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
         ]
     }
 
+    slide_urls = list((carousel_meta or {}).get("slide_urls") or [])
+    is_carousel = (str(post_format or "").strip().lower() == "carousel") and bool(slide_urls or (carousel_meta or {}).get("preview_url"))
+    format_badge = f"\n🎞️ *Format:* Carousel ({len(slide_urls) or 5} slides)" if is_carousel else ""
+
     raw_photo = None
-    if image_url:
+    if image_url and not is_carousel:
         try:
             raw_photo = load_image_bytes(image_url, timeout=20)
         except Exception as pe:
             print("Warning: Photo download for Telegram failed:", pe)
+
+    # Pre-load carousel slide images once (reused across multiple chat_ids; PDF is NOT sent to Telegram)
+    carousel_slide_bytes = []
+    carousel_preview_bytes = None
+    if is_carousel:
+        for s_url in slide_urls[:10]:
+            try:
+                sb = load_image_bytes(s_url, timeout=20)
+                if sb and len(sb) > 500:
+                    carousel_slide_bytes.append(sb)
+            except Exception as se:
+                print(f"Warning: Failed loading carousel slide {s_url}:", se)
+        prev_url = str((carousel_meta or {}).get("preview_url") or image_url or "").strip()
+        if prev_url and not carousel_slide_bytes:
+            try:
+                carousel_preview_bytes = load_image_bytes(prev_url, timeout=20)
+            except Exception as pve:
+                print(f"Warning: Failed loading carousel preview {prev_url}:", pve)
 
     active_plats = [str(p).strip().lower() for p in (platforms or [])]
     caption_sections = []
@@ -2286,7 +2424,7 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
 
     sections_block = "\n".join(caption_sections)
     full_text_card = (
-        f"📌 *Topic:* {topic}{profile_badge}\n"
+        f"📌 *Topic:* {topic}{profile_badge}{format_badge}\n"
         f"🎯 *Destinations:* {platforms_label}{time_badge}\n"
         f"🏷️ *SEO Alt-Text:* _{alt_text}_\n\n"
         f"{sections_block}\n"
@@ -2299,8 +2437,66 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
 
     for cid in chat_ids:
         try:
-            # If image is attached, send photo first with topic headline
-            if image_url:
+            # If carousel is attached, send swipeable slide album (PDF is reserved for LinkedIn publish)
+            if is_carousel:
+                carousel_header = (
+                    f"🚨 *NEW CAROUSEL APPROVAL*\n"
+                    f"📌 *Topic:* {topic}\n"
+                    f"🎞️ *Slides:* {len(carousel_slide_bytes) or len(slide_urls)} slides\n"
+                    f"🎯 *Destinations:* {platforms_label}"
+                    f"{time_badge}"
+                )
+                sent_album = False
+                if len(carousel_slide_bytes) >= 2:
+                    media_group = []
+                    files_payload = {}
+                    for idx_s, s_bytes in enumerate(carousel_slide_bytes):
+                        attach_key = f"slide_{idx_s + 1}"
+                        entry = {"type": "photo", "media": f"attach://{attach_key}"}
+                        if idx_s == 0:
+                            entry["caption"] = carousel_header[:1020]
+                            entry["parse_mode"] = "Markdown"
+                        media_group.append(entry)
+                        files_payload[attach_key] = (f"slide_{idx_s + 1:02d}.png", s_bytes, "image/png")
+                    try:
+                        mg_url = f"https://api.telegram.org/bot{token}/sendMediaGroup"
+                        res_mg = requests.post(
+                            mg_url,
+                            data={"chat_id": cid, "media": json.dumps(media_group)},
+                            files=files_payload,
+                            timeout=45
+                        )
+                        if res_mg.status_code != 200:
+                            media_group[0].pop("parse_mode", None)
+                            res_mg = requests.post(
+                                mg_url,
+                                data={"chat_id": cid, "media": json.dumps(media_group)},
+                                files=files_payload,
+                                timeout=45
+                            )
+                        sent_album = (res_mg.status_code == 200)
+                        if not sent_album:
+                            print(f"Warning: Telegram sendMediaGroup failed for {cid}:", res_mg.text)
+                    except Exception as mge:
+                        print(f"Warning: Telegram sendMediaGroup exception for {cid}:", mge)
+
+                if not sent_album and (carousel_preview_bytes or carousel_slide_bytes):
+                    fallback_bytes = carousel_preview_bytes or carousel_slide_bytes[0]
+                    try:
+                        photo_url = f"https://api.telegram.org/bot{token}/sendPhoto"
+                        res_prev = requests.post(
+                            photo_url,
+                            data={"chat_id": cid, "caption": carousel_header[:1020]},
+                            files={"photo": ("carousel_preview.png", fallback_bytes, "image/png")},
+                            timeout=25
+                        )
+                        if res_prev.status_code != 200:
+                            print(f"Warning: Telegram carousel preview sendPhoto failed for {cid}:", res_prev.text)
+                    except Exception as pve:
+                        print(f"Warning: Carousel preview sendPhoto exception for {cid}:", pve)
+
+            # If single image is attached, send photo first with topic headline
+            elif image_url:
                 photo_caption = (
                     f"🚨 *NEW POST APPROVAL*\n"
                     f"📌 *Topic:* {topic}\n"
@@ -2438,8 +2634,22 @@ def perform_actual_publishing(target_item, caption, platforms, alt_text=None, pl
     messages = []
     overall_success = False
 
+    carousel_meta = target_item.get("carousel") if isinstance(target_item.get("carousel"), dict) else None
+    carousel_pdf_url = (carousel_meta or {}).get("pdf_url") or ""
+    carousel_slides = list((carousel_meta or {}).get("slide_urls") or [])
+    # Never publish preview_strip.png as a flat image — also auto-recover pdf/slide_01 for older pending approvals
+    single_image_link = image_link
+    if "/carousels/" in str(image_link or "") and "preview_strip" in str(image_link or ""):
+        base_car_dir = str(image_link).rsplit("/", 1)[0]
+        if not carousel_pdf_url:
+            carousel_pdf_url = f"{base_car_dir}/carousel.pdf"
+        if not carousel_slides:
+            carousel_slides = [f"{base_car_dir}/slide_01.png"]
+    if carousel_slides and ("preview_strip" in str(single_image_link or "") or not single_image_link):
+        single_image_link = carousel_slides[0]
+
     if do_fb:
-        fb_success, fb_id, fb_err = publish_to_facebook(fb_caption, image_link, alt_text=alt_text, profile_id=pid)
+        fb_success, fb_id, fb_err = publish_to_facebook(fb_caption, single_image_link, alt_text=alt_text, profile_id=pid)
         if fb_success:
             fb_result = fb_id
             overall_success = True
@@ -2449,7 +2659,7 @@ def perform_actual_publishing(target_item, caption, platforms, alt_text=None, pl
             messages.append(f"Facebook Error: {fb_err}")
 
     if do_ig:
-        ig_success, ig_id, ig_link = publish_to_instagram(ig_caption, image_link, alt_text=alt_text, profile_id=pid)
+        ig_success, ig_id, ig_link = publish_to_instagram(ig_caption, single_image_link, alt_text=alt_text, profile_id=pid)
         if ig_success:
             ig_result = ig_id
             ig_url = ig_link
@@ -2459,7 +2669,14 @@ def perform_actual_publishing(target_item, caption, platforms, alt_text=None, pl
             messages.append(f"Instagram Error: {ig_link or ig_id or 'Failed'}")
 
     if do_li:
-        li_success, li_id, li_link = publish_to_linkedin(li_caption, image_link, alt_text=alt_text, profile_id=pid)
+        li_success, li_id, li_link = publish_to_linkedin(
+            li_caption,
+            single_image_link,
+            alt_text=alt_text,
+            profile_id=pid,
+            carousel_pdf_url=carousel_pdf_url or None,
+            carousel_title=topic,
+        )
         if li_success:
             li_result = li_id
             li_url = li_link
@@ -2987,20 +3204,59 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
 
     steps.append({"step": 2, "name": "AI Caption Generation", "desc": "Synthesized Option A & Option B + Platform-Tuned Captions (LinkedIn, Instagram, Facebook)", "status": "completed"})
 
-    # Auto-generate AI image ONLY when media_link is missing from the Google Sheet AND toggle is ON
+    # Determine post format for this profile/date (manual override or weekly schedule)
+    sheet_fmt = target_item.get("format") or target_item.get("post_format")
+    post_format = get_effective_post_format(pid, dt=now_ist, sheet_override=sheet_fmt)
+    carousel_meta = target_item.get("carousel") if isinstance(target_item.get("carousel"), dict) else None
+
+    # Auto-generate AI carousel or AI image ONLY when media_link is missing from the Google Sheet
     if not image_link:
         img_gen_enabled = load_automation_state(pid).get("image_generation_enabled", True)
-        if not img_gen_enabled:
-            steps.append({"step": 2.5, "name": "AI Image Generation", "desc": "Skipped (AI Image Generation is turned OFF)", "status": "skipped"})
-        else:
+        if post_format == "carousel":
+            cfg_car = get_config(pid)
+            openai_key_car = (cfg_car.get("openai_key") or "").strip()
+            openai_model_car = (cfg_car.get("openai_model") or "gpt-6.3-astra").strip() or "gpt-6.3-astra"
+            image_model_car = (cfg_car.get("openai_image_model") or "gpt-image-2.6-sunburst").strip() or "gpt-image-2.6-sunburst"
             img_caption_ctx = (platform_tuned.get("linkedin") if "linkedin" in platforms and isinstance(platform_tuned, dict) else None) or opt_a
-            gen_img_url, gen_img_err = generate_ai_image_for_post(topic, img_caption_ctx, prompt_guidance, platforms=platforms, profile_id=pid)
-            if gen_img_url:
-                image_link = gen_img_url
-                target_item["media_link"] = gen_img_url
-                steps.append({"step": 2.5, "name": "AI Image Generation", "desc": "Generated visual from topic & caption (sheet media link was missing)", "status": "completed"})
+            car_brief = prompt_guidance or img_caption_ctx or ""
+            try:
+                carousel_meta = carousel_engine.generate_hybrid_carousel(
+                    topic=topic,
+                    brief=car_brief,
+                    openai_key=openai_key_car,
+                    static_root=os.path.join(app.root_path, "static"),
+                    profile_id=pid,
+                    profile_name=plabel,
+                    model=openai_model_car,
+                    image_model=image_model_car,
+                    image_quality="medium",
+                    use_ai_cover=bool(img_gen_enabled),
+                    logo_path=None,
+                )
+                image_link = (carousel_meta.get("slide_urls") or [carousel_meta.get("preview_url") or ""])[0]
+                target_item["media_link"] = image_link
+                target_item["carousel"] = carousel_meta
+                target_item["post_format"] = "carousel"
+                slide_count = len(carousel_meta.get("slide_urls") or [])
+                steps.append({"step": 2.5, "name": "AI Carousel Generation", "desc": f"Generated {slide_count}-slide hybrid carousel + PDF", "status": "completed"})
+            except Exception as ce:
+                print(f"[Carousel:{pid}] Auto-generation failed, falling back to single image: {ce}", flush=True)
+                carousel_meta = None
+                post_format = "image"
+                steps.append({"step": 2.5, "name": "AI Carousel Generation", "desc": f"Failed ({ce}); falling back to single image", "status": "skipped"})
+
+        if post_format != "carousel" and not image_link:
+            if not img_gen_enabled:
+                steps.append({"step": 2.5, "name": "AI Image Generation", "desc": "Skipped (AI Image Generation is turned OFF)", "status": "skipped"})
             else:
-                steps.append({"step": 2.5, "name": "AI Image Generation", "desc": f"Skipped ({gen_img_err or 'unavailable'})", "status": "skipped"})
+                img_caption_ctx = (platform_tuned.get("linkedin") if "linkedin" in platforms and isinstance(platform_tuned, dict) else None) or opt_a
+                gen_img_url, gen_img_err = generate_ai_image_for_post(topic, img_caption_ctx, prompt_guidance, platforms=platforms, profile_id=pid)
+                if gen_img_url:
+                    image_link = gen_img_url
+                    target_item["media_link"] = gen_img_url
+                    steps.append({"step": 2.5, "name": "AI Image Generation", "desc": "Generated visual from topic & caption (sheet media link was missing)", "status": "completed"})
+                else:
+                    steps.append({"step": 2.5, "name": "AI Image Generation", "desc": f"Skipped ({gen_img_err or 'unavailable'})", "status": "skipped"})
 
     # Generate SEO Alt-Text if image is attached
     if image_link:
@@ -3029,8 +3285,10 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
             "platform_captions": platform_tuned,
             "alt_text": alt_text,
             "media_link": image_link,
+            "post_format": post_format,
+            "carousel": carousel_meta,
             "platforms": platforms,
-            "has_photo": bool(image_link),
+            "has_photo": bool(image_link or carousel_meta),
             "status": "PENDING",
             "created_at": now_ist.strftime("%Y-%m-%d %H:%M:%S IST")
         }
@@ -3039,7 +3297,8 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
         tg_ok, tg_err, tg_sent_msgs = send_telegram_approval_request(
             req_id, topic, opt_a, opt_b, image_link, platforms,
             alt_text=alt_text, scheduled_time=item_time, platform_captions=platform_tuned,
-            profile_label=active_plabel, profile_id=active_pid
+            profile_label=active_plabel, profile_id=active_pid,
+            post_format=post_format, carousel_meta=carousel_meta
         )
         if tg_ok:
             superseded_tg_msgs = []
@@ -3333,6 +3592,9 @@ def get_automation_status():
         "image_generation_enabled": state.get("image_generation_enabled", True),
         "auto_topic_enabled": bool(state.get("auto_topic_enabled", False)),
         "auto_topic_time": _normalize_auto_topic_time(state.get("auto_topic_time"), "08:30"),
+        "post_format_mode": _normalize_post_format_mode(state.get("post_format_mode")),
+        "carousel_days": _normalize_carousel_days(state.get("carousel_days")),
+        "effective_post_format_today": get_effective_post_format(get_active_profile_id()),
         "enabled_channels": state.get("enabled_channels", {"facebook": True, "instagram": True, "linkedin": True}),
         "active_profile": get_active_profile_id(),
         "profiles": list_visible_profiles_for_session(),
@@ -3391,6 +3653,10 @@ def toggle_auto_topic():
     state["auto_topic_enabled"] = new_val
     if "auto_topic_time" in data:
         state["auto_topic_time"] = _normalize_auto_topic_time(data.get("auto_topic_time"), state.get("auto_topic_time", "08:30"))
+    if "post_format_mode" in data:
+        state["post_format_mode"] = _normalize_post_format_mode(data.get("post_format_mode"))
+    if "carousel_days" in data:
+        state["carousel_days"] = _normalize_carousel_days(data.get("carousel_days"))
     save_automation_state(state, profile_id=pid)
     t_str = _normalize_auto_topic_time(state.get("auto_topic_time"), "08:30")
     return jsonify({
@@ -3410,6 +3676,29 @@ def run_my_auto_topic():
         "success": True,
         "profile_id": pid,
         "message": f"Finding a fresh topic for {get_active_profile_label(pid)} (90-day no-repeat check). Draft will arrive on Telegram shortly."
+    })
+
+
+@app.route("/api/automation/post-format", methods=["POST"])
+def update_post_format():
+    pid = get_active_profile_id()
+    state = load_automation_state(pid)
+    data = request.get_json(silent=True) or {}
+    if "post_format_mode" in data:
+        state["post_format_mode"] = _normalize_post_format_mode(data.get("post_format_mode"))
+    if "carousel_days" in data:
+        state["carousel_days"] = _normalize_carousel_days(data.get("carousel_days"))
+    save_automation_state(state, profile_id=pid)
+    mode = state["post_format_mode"]
+    c_days = state["carousel_days"]
+    eff = get_effective_post_format(pid)
+    return jsonify({
+        "success": True,
+        "profile_id": pid,
+        "post_format_mode": mode,
+        "carousel_days": c_days,
+        "effective_post_format_today": eff,
+        "message": f"Post format saved: {mode.upper()} (Today: {'5-Slide Carousel' if eff == 'carousel' else 'Single Image'})."
     })
 
 
@@ -3911,6 +4200,10 @@ def admin_toggle_user(profile_id):
         state["auto_topic_enabled"] = bool(data["auto_topic_enabled"])
     if "auto_topic_time" in data:
         state["auto_topic_time"] = _normalize_auto_topic_time(data.get("auto_topic_time"), state.get("auto_topic_time", "08:30"))
+    if "post_format_mode" in data:
+        state["post_format_mode"] = _normalize_post_format_mode(data.get("post_format_mode"))
+    if "carousel_days" in data:
+        state["carousel_days"] = _normalize_carousel_days(data.get("carousel_days"))
     if isinstance(data.get("enabled_channels"), dict):
         ch = state.get("enabled_channels", {})
         for k in ("facebook", "instagram", "linkedin"):
@@ -4146,11 +4439,11 @@ def _record_recent_domain(profile_id, domain):
         pass
 
 
-def run_auto_topic_for_profile(profile_id, force=False):
+def run_auto_topic_for_profile(profile_id, force=False, target_platforms=None, skip_telegram=False):
     """
     Discover a fresh topic via OpenAI Web Search, filter out anything used by this
     profile in the last 90 days (3 months), and dispatch to the normal approval pipeline.
-    NEVER publishes without Telegram human approval (skip_telegram=False).
+    NEVER publishes without Telegram human approval unless skip_telegram=True is explicitly requested.
     """
     pid = get_active_profile_id(profile_id)
     state = load_automation_state(pid)
@@ -4159,7 +4452,12 @@ def run_auto_topic_for_profile(profile_id, force=False):
             return {"success": False, "skipped": True, "reason": "Automation or Auto-Topic is OFF."}
 
     enabled_channels = state.get("enabled_channels", {}) or {}
-    active_plats = [p for p in ("facebook", "instagram", "linkedin") if enabled_channels.get(p, False)]
+    if target_platforms:
+        active_plats = [p for p in ("facebook", "instagram", "linkedin") if p in target_platforms and enabled_channels.get(p, False)]
+        if not active_plats:
+            active_plats = [p for p in target_platforms if p in ("facebook", "instagram", "linkedin")]
+    else:
+        active_plats = [p for p in ("facebook", "instagram", "linkedin") if enabled_channels.get(p, False)]
     if not active_plats:
         return {"success": False, "skipped": True, "reason": "All social channels are OFF for this profile."}
 
@@ -4242,7 +4540,7 @@ def run_auto_topic_for_profile(profile_id, force=False):
         "status": "Auto-Topic",
     }
 
-    res = execute_daily_posting(forced_item=forced_item, target_platforms=active_plats, skip_telegram=False, profile_id=pid)
+    res = execute_daily_posting(forced_item=forced_item, target_platforms=active_plats, skip_telegram=skip_telegram, profile_id=pid)
     return {
         "success": bool(res.get("success")),
         "profile_id": pid,
@@ -4542,7 +4840,7 @@ def api_generate_carousel():
     openai_key = (cfg.get("openai_key") or "").strip()
     openai_model = (cfg.get("openai_model") or "gpt-6.3-astra").strip() or "gpt-6.3-astra"
     image_model = (cfg.get("openai_image_model") or "gpt-image-2.6-sunburst").strip() or "gpt-image-2.6-sunburst"
-    logo_path = os.path.join(app.root_path, "static", "brand-logo-black.png")
+    logo_path = None
     static_root = os.path.join(app.root_path, "static")
 
     try:
@@ -4557,7 +4855,7 @@ def api_generate_carousel():
             image_model=image_model,
             image_quality=quality,
             use_ai_cover=use_ai_cover,
-            logo_path=logo_path if os.path.exists(logo_path) else None,
+            logo_path=None,
         )
         return jsonify({"success": True, "profile_id": pid, "carousel": result})
     except ValueError as e:
@@ -4576,6 +4874,37 @@ def run_today():
 
     pid = get_active_profile_id()
     result = execute_daily_posting(forced_item, platforms, skip_telegram=skip_telegram, profile_id=pid)
+
+    # If no Google Sheet row matches today and Auto-Topic Discovery is ON, automatically
+    # discover a fresh topic and run the post flow for the selected media channels.
+    if (
+        not forced_item
+        and not result.get("success")
+        and "No calendar entry found matching scheduled date" in str(result.get("message", ""))
+    ):
+        state = load_automation_state(pid)
+        if state.get("auto_topic_enabled", False):
+            enabled_channels = state.get("enabled_channels", {}) or {}
+            active_plats = [p for p in ("facebook", "instagram", "linkedin") if enabled_channels.get(p, False)]
+            if not active_plats:
+                err_msg = "Auto-Topic Discovery is ON, but no social media channel is selected for this profile. Enable Facebook, Instagram, or LinkedIn and try again."
+                return jsonify({
+                    "success": False,
+                    "profile_id": pid,
+                    "message": err_msg,
+                    "error": err_msg,
+                })
+            auto_res = run_auto_topic_for_profile(
+                pid,
+                force=True,
+                target_platforms=platforms,
+                skip_telegram=skip_telegram,
+            )
+            auto_res["auto_topic_fallback"] = True
+            if not auto_res.get("success") and "error" not in auto_res:
+                auto_res["error"] = auto_res.get("reason") or auto_res.get("message") or "Auto-Topic fallback failed."
+            return jsonify(auto_res)
+
     if not result.get("success") and "error" not in result:
         result["error"] = result.get("message", "Trigger execution failed.")
     return jsonify(result)

@@ -9,15 +9,17 @@ from __future__ import annotations
 
 import base64
 import colorsys
+from io import BytesIO
 import json
 import os
 import re
 import secrets
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import requests
-from PIL import Image, ImageDraw, ImageFont
+# pyrefly: ignore[missing-import]
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 W, H = 1080, 1350
 OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"
@@ -57,7 +59,7 @@ _FONT_CANDIDATES = {
 }
 
 
-def _load_font(kind: str, size: int) -> ImageFont.FreeTypeFont:
+def _load_font(kind: str, size: int) -> Union[ImageFont.FreeTypeFont, ImageFont.ImageFont]:
     for path in _FONT_CANDIDATES.get(kind, []):
         if os.path.exists(path):
             try:
@@ -71,7 +73,7 @@ def _safe_profile_id(profile_id: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "", str(profile_id or "default").strip().lower()) or "default"
 
 
-def _wrap_text(draw: ImageDraw.ImageDraw, text: str, fnt: ImageFont.FreeTypeFont, max_width: int) -> List[str]:
+def _wrap_text(draw: ImageDraw.ImageDraw, text: str, fnt: Union[ImageFont.FreeTypeFont, ImageFont.ImageFont], max_width: int) -> List[str]:
     words = str(text or "").split()
     lines: List[str] = []
     cur = ""
@@ -92,7 +94,7 @@ def _draw_multiline(
     draw: ImageDraw.ImageDraw,
     xy: Tuple[int, int],
     text: str,
-    fnt: ImageFont.FreeTypeFont,
+    fnt: Union[ImageFont.FreeTypeFont, ImageFont.ImageFont],
     fill: Tuple[int, int, int],
     max_width: int,
     line_gap: int = 14,
@@ -101,8 +103,8 @@ def _draw_multiline(
     for line in _wrap_text(draw, text, fnt, max_width):
         draw.text((x, y), line, font=fnt, fill=fill)
         bb = draw.textbbox((x, y), line, font=fnt)
-        y += max(1, (bb[3] - bb[1])) + line_gap
-    return y
+        y += max(1, int(bb[3] - bb[1])) + line_gap
+    return int(y)
 
 
 def _add_logo(im: Image.Image, logo_path: Optional[str], x: int, y: int, size: int = 44, dark_bg: bool = False) -> None:
@@ -163,18 +165,23 @@ def _draw_footer(draw: ImageDraw.ImageDraw, num: int, total: int, label: str, th
 def extract_accent_theme(img: Image.Image) -> Dict[str, Tuple[int, int, int]]:
     """Derive a cohesive accent + dark/light palette straight from the AI cover image."""
     small = img.convert("RGB").resize((120, 120))
-    pixels = list(small.get_flattened_data()) if hasattr(small, "get_flattened_data") else list(small.getdata())
+    raw_pixels: Any = small.get_flattened_data() if hasattr(small, "get_flattened_data") else small.getdata()
     best_sat = -1.0
-    accent_rgb = (45, 180, 160)
-    for r, g, b in pixels[::3]:
-        h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+    accent_rgb: Tuple[int, int, int] = (45, 180, 160)
+    for px in list(raw_pixels)[::3]:
+        r, g, b = int(px[0]), int(px[1]), int(px[2])
+        _, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
         if 0.35 < v < 0.92 and s > best_sat:
             best_sat = s
             accent_rgb = (r, g, b)
 
-    ah, asat, _ = colorsys.rgb_to_hsv(*(c / 255.0 for c in accent_rgb))
+    ah, asat, _ = colorsys.rgb_to_hsv(accent_rgb[0] / 255.0, accent_rgb[1] / 255.0, accent_rgb[2] / 255.0)
     sat_clamped = min(0.82, max(0.48, asat))
-    to_rgb = lambda h, s, v: tuple(int(c * 255) for c in colorsys.hsv_to_rgb(h, s, v))
+
+    def to_rgb(h: float, s: float, v: float) -> Tuple[int, int, int]:
+        rf, gf, bf = colorsys.hsv_to_rgb(h, s, v)
+        return (int(rf * 255), int(gf * 255), int(bf * 255))
+
     return {
         "accent": to_rgb(ah, sat_clamped, 0.92),
         "accent_deep": to_rgb(ah, sat_clamped, 0.56),
@@ -232,45 +239,45 @@ def generate_carousel_outline(
         f"Author/Profile: {profile_name or 'Executive Leader'}\n"
         f"Topic: {topic}\n"
         f"Verified Brief: {(brief or 'None — stay strictly conceptual, do not invent numbers.')[:1800]}\n\n"
-        "Return ONLY this JSON object:\n"
+        "Return ONLY this JSON object (STRICT SHORT COPY — mobile-first visual carousel, NOT a document):\n"
         "{\n"
-        '  "footer_label": "SHORT 2-3 WORD CATEGORY",\n'
+        '  "footer_label": "SHORT 2-WORD CATEGORY",\n'
         '  "cover": {\n'
         '    "badge": "CATEGORY · GUIDE",\n'
-        '    "title": "Punchy 4-6 word headline",\n'
-        '    "subtitle": "Crisp 14-20 word executive summary"\n'
+        '    "title": "Punchy 4-5 word headline",\n'
+        '    "subtitle": "Crisp 8-12 word hook"\n'
         '  },\n'
         '  "slide_2": {\n'
         '    "badge": "01 · THE SHIFT",\n'
-        '    "title": "5-8 word headline",\n'
-        '    "lead": "18-26 word framing paragraph",\n'
-        '    "card_label": "KEY PRINCIPLE",\n'
-        '    "card_text": "16-24 word takeaway",\n'
-        '    "quote": "14-20 word sharp quote"\n'
+        '    "title": "4-6 word bold headline",\n'
+        '    "lead": "10-14 word punchy insight",\n'
+        '    "card_label": "BOTTOM LINE",\n'
+        '    "card_text": "8-12 word sharp takeaway",\n'
+        '    "quote": "7-11 word memorable line"\n'
         '  },\n'
         '  "slide_3": {\n'
         '    "badge": "02 · 3 PILLARS",\n'
-        '    "title": "4-7 word headline",\n'
+        '    "title": "3-5 word headline",\n'
         '    "items": [\n'
-        '      {"title": "3-4 word title", "desc": "10-14 word explanation"},\n'
-        '      {"title": "3-4 word title", "desc": "10-14 word explanation"},\n'
-        '      {"title": "3-4 word title", "desc": "10-14 word explanation"}\n'
+        '      {"title": "2-3 word title", "desc": "6-9 word crisp line"},\n'
+        '      {"title": "2-3 word title", "desc": "6-9 word crisp line"},\n'
+        '      {"title": "2-3 word title", "desc": "6-9 word crisp line"}\n'
         '    ]\n'
         '  },\n'
         '  "slide_4": {\n'
-        '    "badge": "03 · OLD VS MODERN",\n'
-        '    "title": "4-7 word headline",\n'
+        '    "badge": "03 · SHIFT",\n'
+        '    "title": "3-5 word headline",\n'
         '    "pairs": [\n'
-        '      {"before": "4-6 words", "after": "4-6 words"},\n'
-        '      {"before": "4-6 words", "after": "4-6 words"},\n'
-        '      {"before": "4-6 words", "after": "4-6 words"},\n'
-        '      {"before": "4-6 words", "after": "4-6 words"}\n'
+        '      {"before": "2-4 words", "after": "2-4 words"},\n'
+        '      {"before": "2-4 words", "after": "2-4 words"},\n'
+        '      {"before": "2-4 words", "after": "2-4 words"},\n'
+        '      {"before": "2-4 words", "after": "2-4 words"}\n'
         '    ]\n'
         '  },\n'
         '  "slide_5": {\n'
-        '    "badge": "DISCUSSION",\n'
-        '    "question": "Sharp 10-15 word closing question?",\n'
-        '    "note": "Short 10-16 word closing line"\n'
+        '    "badge": "YOUR TAKE",\n'
+        '    "question": "Sharp 7-11 word closing question?",\n'
+        '    "note": "Short 5-8 word prompt"\n'
         '  },\n'
         '  "cover_photo_prompt": "One sentence describing an atmospheric, text-free, topic-matched executive architectural photograph for the cover background. Strictly NO text, NO letters, NO logos, NO faces."\n'
         "}"
@@ -321,12 +328,93 @@ def generate_cover_photo(
         if res.status_code == 200 and data.get("data"):
             item = data["data"][0]
             if item.get("b64_json"):
-                from io import BytesIO
                 raw = base64.b64decode(item["b64_json"])
                 return _fit_cover(Image.open(BytesIO(raw))), True
     except Exception as e:
         print(f"[Carousel] Cover photo fallback triggered: {e}")
     return _procedural_fallback_bg(), False
+
+
+def _crop_photo_band(img: Image.Image, target_w: int, target_h: int, focus_y: float = 0.35) -> Image.Image:
+    """Crop a crisp zoomed region from the AI cover photo for split editorial slides."""
+    rgb = img.convert("RGB")
+    scale = max(target_w / rgb.width, target_h / rgb.height) * 1.18
+    resized = rgb.resize((int(rgb.width * scale), int(rgb.height * scale)), Image.Resampling.LANCZOS)
+    left = max(0, (resized.width - target_w) // 2)
+    max_top = max(0, resized.height - target_h)
+    top = int(max_top * max(0.0, min(1.0, focus_y)))
+    cropped = resized.crop((left, top, left + target_w, top + target_h))
+    return ImageEnhance.Contrast(cropped).enhance(1.08)
+
+
+def _blurred_photo_bg(img: Image.Image, tint_rgb: Tuple[int, int, int], tint_alpha: int = 200, blur_radius: int = 26) -> Image.Image:
+    """Reuse the AI cover photo as a moody, textured background with zero extra API cost."""
+    base = _fit_cover(img).filter(ImageFilter.GaussianBlur(radius=blur_radius)).convert("RGBA")
+    tint = Image.new("RGBA", (W, H), (tint_rgb[0], tint_rgb[1], tint_rgb[2], tint_alpha))
+    return Image.alpha_composite(base, tint).convert("RGB")
+
+
+def _draw_progress_bar(d: ImageDraw.ImageDraw, slide_num: int, total: int, accent: Tuple[int, int, int], track: Tuple[int, int, int]) -> None:
+    """Sleek minimalist slide progress indicator along the top edge."""
+    bar_h = 8
+    d.rectangle([0, 0, W, bar_h], fill=track)
+    fill_w = int(W * (slide_num / max(1, total)))
+    d.rectangle([0, 0, fill_w, bar_h], fill=accent)
+
+
+def _draw_accent_headline(
+    d: ImageDraw.ImageDraw,
+    xy: Tuple[int, int],
+    text: str,
+    font: Union[ImageFont.FreeTypeFont, ImageFont.ImageFont],
+    main_color: Tuple[int, int, int],
+    accent_color: Tuple[int, int, int],
+    max_width: int,
+    line_gap: int = 12,
+    highlight_last: int = 2,
+) -> int:
+    """Wrap headline text and color the final 1-2 words in the accent color for magazine punch."""
+    words = str(text or "").split()
+    if not words:
+        return xy[1]
+    split_idx = max(0, len(words) - highlight_last) if len(words) >= 3 else len(words)
+    lines: List[List[Tuple[str, bool]]] = []
+    cur: List[Tuple[str, bool]] = []
+    for i, w in enumerate(words):
+        test_str = " ".join([t[0] for t in cur] + [w])
+        bbox = d.textbbox((0, 0), test_str, font=font)
+        if bbox[2] - bbox[0] <= max_width or not cur:
+            cur.append((w, i >= split_idx))
+        else:
+            lines.append(cur)
+            cur = [(w, i >= split_idx)]
+    if cur:
+        lines.append(cur)
+
+    x0, y = xy
+    space_w = float(d.textbbox((0, 0), " ", font=font)[2])
+    for line in lines:
+        x = float(x0)
+        line_h = 0.0
+        for w, is_acc in line:
+            col = accent_color if is_acc else main_color
+            d.text((int(x), int(y)), w, font=font, fill=col)
+            bb = d.textbbox((0, 0), w, font=font)
+            x += float(bb[2] - bb[0]) + space_w
+            line_h = max(line_h, float(bb[3] - bb[1]))
+        y += int(line_h) + line_gap
+    return int(y)
+
+
+def _draw_diamond(d: ImageDraw.ImageDraw, cx: int, cy: int, r: int, color: Tuple[int, int, int]) -> None:
+    d.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], fill=color)
+
+
+def _draw_short_text(text: str, max_words: int) -> str:
+    words = str(text or "").strip().split()
+    if len(words) <= max_words:
+        return " ".join(words)
+    return " ".join(words[:max_words]).rstrip(",.;:") + "."
 
 
 def render_carousel_slides(
@@ -335,103 +423,191 @@ def render_carousel_slides(
     out_dir: str,
     logo_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Render 5 auto-themed slides + merged LinkedIn PDF + horizontal preview strip."""
+    """Render 5 magazine-grade, photo-integrated slides + merged LinkedIn PDF + preview strip."""
     os.makedirs(out_dir, exist_ok=True)
     theme = extract_accent_theme(cover_bg)
-    footer_label = str(outline.get("footer_label") or "TECH INSIGHTS")[:28]
+    footer_label = str(outline.get("footer_label") or "TECH INSIGHTS")[:26].upper()
 
     WHITE = (252, 251, 248)
-    INK = (16, 20, 28)
-    MUTED = (82, 92, 106)
+    SOFT_WHITE = (218, 224, 232)
+    INK = (14, 18, 26)
+    MUTED = (96, 106, 120)
+    HAIR_LIGHT = (214, 218, 224)
+    HAIR_DARK = (
+        min(255, theme["dark_bg"][0] + 46),
+        min(255, theme["dark_bg"][1] + 50),
+        min(255, theme["dark_bg"][2] + 56),
+    )
     slides: List[Image.Image] = []
 
-    # Slide 1 — Hybrid AI Cover
+    # ============================================================
+    # SLIDE 1 — Full-Bleed Editorial Hero Cover
+    # ============================================================
     cov = outline.get("cover") or {}
     s1 = _fit_cover(cover_bg).convert("RGBA")
     overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
     for y in range(H):
-        if y < 380:
-            alpha = int(115 * (1 - y / 380))
+        if y < 320:
+            alpha = int(110 * (1 - y / 320))
         else:
-            p = (y - 380) / (H - 380)
-            alpha = int(60 + 185 * (p ** 1.35))
+            p = (y - 320) / (H - 320)
+            alpha = int(45 + 205 * (p ** 1.32))
         od.line([(0, y), (W, y)], fill=(theme["dark_bg"][0], theme["dark_bg"][1], theme["dark_bg"][2], alpha))
     s1 = Image.alpha_composite(s1, overlay).convert("RGB")
     d = ImageDraw.Draw(s1)
-    _add_logo(s1, logo_path, 80, 78, size=44, dark_bg=True)
-    _draw_pill(d, 80, 560, cov.get("badge") or "GUIDE", theme["dark_card"], theme["accent"])
-    ty = _draw_multiline(d, (80, 642), cov.get("title") or "Executive Insight", _load_font("serif_bold", 80), WHITE, W - 160, line_gap=14)
-    d.rectangle([80, min(ty + 18, 910), 210, min(ty + 24, 916)], fill=theme["accent"])
-    _draw_multiline(d, (80, min(ty + 52, 945)), cov.get("subtitle") or "", _load_font("sans", 32), (220, 226, 232), W - 160, line_gap=14)
-    _draw_pill(d, 80, 1110, "SWIPE  >>", theme["accent"], theme["dark_bg"], pad_x=30, pad_y=14, fnt_size=22)
+    _draw_progress_bar(d, 1, 5, theme["accent"], HAIR_DARK)
+    _add_logo(s1, logo_path, 76, 70, size=42, dark_bg=True)
+    d.text((76, 515), str(cov.get("badge") or "EXECUTIVE BRIEF").upper(), font=_load_font("mono_bold", 22), fill=theme["accent"])
+    d.rectangle([76, 554, 168, 560], fill=theme["accent"])
+    ty = _draw_accent_headline(
+        d, (76, 586),
+        _draw_short_text(cov.get("title") or "Executive Insight", 7),
+        _load_font("serif_bold", 94),
+        WHITE, theme["accent"], W - 152, line_gap=10, highlight_last=2,
+    )
+    _draw_multiline(
+        d, (76, min(ty + 28, 960)),
+        _draw_short_text(cov.get("subtitle") or "", 18),
+        _load_font("sans", 34), SOFT_WHITE, W - 152, line_gap=12,
+    )
+    _draw_pill(d, 76, 1110, "SWIPE  >>", theme["accent"], theme["dark_bg"], pad_x=32, pad_y=15, fnt_size=22)
     _draw_footer(d, 1, 5, footer_label, theme, dark=True)
     slides.append(s1)
 
-    # Slide 2 — The Shift
+    # ============================================================
+    # SLIDE 2 — Split Photo Magazine Layout (NO stacked boxes!)
+    # ============================================================
     sl2 = outline.get("slide_2") or {}
     s2 = Image.new("RGB", (W, H), theme["light_bg"])
+    photo_h = 540
+    band = _crop_photo_band(cover_bg, W, photo_h, focus_y=0.22)
+    s2.paste(band, (0, 0))
     d = ImageDraw.Draw(s2)
-    _draw_pill(d, 80, 92, sl2.get("badge") or "01 · THE SHIFT", theme["tint_pill"], theme["accent_deep"])
-    _add_logo(s2, logo_path, W - 130, 84, size=46, dark_bg=False)
-    ty = _draw_multiline(d, (80, 185), sl2.get("title") or "", _load_font("serif_bold", 62), INK, W - 160, line_gap=14)
-    _draw_multiline(d, (80, max(ty + 26, 360)), sl2.get("lead") or "", _load_font("sans", 31), MUTED, W - 160, line_gap=15)
-    d.rounded_rectangle([80, 600, W - 80, 848], radius=24, fill=WHITE, outline=theme["accent_deep"], width=3)
-    d.rectangle([80, 600, 98, 848], fill=theme["accent_deep"])
-    d.text((132, 636), str(sl2.get("card_label") or "KEY PRINCIPLE").upper(), font=_load_font("mono_bold", 23), fill=theme["accent_deep"])
-    _draw_multiline(d, (132, 686), sl2.get("card_text") or "", _load_font("sans_bold", 31), INK, W - 270, line_gap=13)
-    d.rounded_rectangle([80, 896, W - 80, 1085], radius=24, fill=theme["dark_bg"])
-    _draw_multiline(d, (124, 940), sl2.get("quote") or "", _load_font("serif_italic", 33), WHITE, W - 248, line_gap=14)
+    # Crisp accent divider bar under the cropped photo
+    d.rectangle([0, photo_h, W, photo_h + 10], fill=theme["accent_deep"])
+    _draw_progress_bar(d, 2, 5, theme["accent"], HAIR_DARK)
+    # Giant subtle watermark "01"
+    d.text((W - 235, photo_h + 36), "01", font=_load_font("display", 170), fill=(230, 232, 236))
+    d.text((76, photo_h + 52), str(sl2.get("badge") or "THE SHIFT").upper(), font=_load_font("mono_bold", 21), fill=theme["accent_deep"])
+    ty = _draw_accent_headline(
+        d, (76, photo_h + 98),
+        _draw_short_text(sl2.get("title") or "", 7),
+        _load_font("serif_bold", 72),
+        INK, theme["accent_deep"], W - 180, line_gap=8, highlight_last=2,
+    )
+    lead_text = _draw_short_text(sl2.get("lead") or sl2.get("card_text") or "", 16)
+    ly = _draw_multiline(d, (76, max(ty + 24, photo_h + 290)), lead_text, _load_font("sans", 34), MUTED, W - 152, line_gap=14)
+    # Minimal left-rule pull quote (open editorial, no heavy box)
+    qy = max(ly + 42, 995)
+    d.rectangle([76, qy, 84, min(qy + 116, 1140)], fill=theme["accent_deep"])
+    quote_txt = _draw_short_text(sl2.get("quote") or sl2.get("card_text") or "", 13)
+    _draw_multiline(d, (112, qy + 2), quote_txt, _load_font("serif_italic", 36), INK, W - 190, line_gap=12)
     _draw_footer(d, 2, 5, footer_label, theme, dark=False)
     slides.append(s2)
 
-    # Slide 3 — 3 Pillars
+    # ============================================================
+    # SLIDE 3 — Connected Vector Timeline on Blurred AI Photo
+    # ============================================================
     sl3 = outline.get("slide_3") or {}
-    s3 = Image.new("RGB", (W, H), theme["dark_bg"])
+    s3 = _blurred_photo_bg(cover_bg, theme["dark_bg"], tint_alpha=212, blur_radius=28)
     d = ImageDraw.Draw(s3)
-    _draw_pill(d, 80, 92, sl3.get("badge") or "02 · 3 PILLARS", theme["dark_card"], theme["accent"])
-    _add_logo(s3, logo_path, W - 142, 82, size=40, dark_bg=True)
-    _draw_multiline(d, (80, 185), sl3.get("title") or "", _load_font("serif_bold", 62), WHITE, W - 160, line_gap=14)
-    cy = 395
-    for idx, item in enumerate((sl3.get("items") or [])[:3], 1):
-        d.rounded_rectangle([80, cy, W - 80, cy + 208], radius=24, fill=theme["dark_card"], outline=theme["accent"], width=2)
-        d.text((118, cy + 40), f"0{idx}", font=_load_font("display", 64), fill=theme["accent"])
-        d.text((232, cy + 42), str(item.get("title") or "")[:34], font=_load_font("sans_bold", 33), fill=WHITE)
-        _draw_multiline(d, (232, cy + 96), str(item.get("desc") or ""), _load_font("sans", 26), (200, 210, 220), W - 350, line_gap=10)
-        cy += 240
+    _draw_progress_bar(d, 3, 5, theme["accent"], HAIR_DARK)
+    d.text((76, 86), str(sl3.get("badge") or "02 · 3 PILLARS").upper(), font=_load_font("mono_bold", 21), fill=theme["accent"])
+    _draw_accent_headline(
+        d, (76, 130),
+        _draw_short_text(sl3.get("title") or "Three Pillars", 6),
+        _load_font("serif_bold", 78),
+        WHITE, theme["accent"], W - 152, line_gap=10, highlight_last=1,
+    )
+    items = (sl3.get("items") or [])[:3]
+    spine_x = 122
+    node_ys = [445, 685, 925]
+    if len(items) >= 2:
+        d.line([(spine_x, node_ys[0]), (spine_x, node_ys[min(len(items), 3) - 1])], fill=theme["accent"], width=4)
+    for idx, item in enumerate(items):
+        ny = node_ys[idx]
+        # Glowing vector node ring
+        d.ellipse([spine_x - 36, ny - 36, spine_x + 36, ny + 36], fill=theme["dark_bg"], outline=theme["accent"], width=4)
+        d.text((spine_x - 19, ny - 18), f"0{idx + 1}", font=_load_font("mono_bold", 28), fill=theme["accent"])
+        # Open airy text beside node (zero rounded card boxes!)
+        title_txt = _draw_short_text(item.get("title") or "", 4)
+        desc_txt = _draw_short_text(item.get("desc") or "", 11)
+        d.text((200, ny - 44), title_txt, font=_load_font("sans_bold", 44), fill=WHITE)
+        _draw_multiline(d, (200, ny + 18), desc_txt, _load_font("sans", 31), SOFT_WHITE, W - 280, line_gap=10)
+        if idx < len(items) - 1:
+            d.line([(200, ny + 120), (W - 76, ny + 120)], fill=HAIR_DARK, width=2)
     _draw_footer(d, 3, 5, footer_label, theme, dark=True)
     slides.append(s3)
 
-    # Slide 4 — Old vs Modern
+    # ============================================================
+    # SLIDE 4 — Clean Swiss Split (Old vs New, NO rounded boxes!)
+    # ============================================================
     sl4 = outline.get("slide_4") or {}
     s4 = Image.new("RGB", (W, H), theme["light_bg"])
     d = ImageDraw.Draw(s4)
-    _draw_pill(d, 80, 92, sl4.get("badge") or "03 · OLD VS MODERN", theme["tint_pill"], theme["accent_deep"])
-    _add_logo(s4, logo_path, W - 130, 84, size=46, dark_bg=False)
-    _draw_multiline(d, (80, 185), sl4.get("title") or "", _load_font("serif_bold", 62), INK, W - 160, line_gap=14)
-    py = 405
-    for pair in (sl4.get("pairs") or [])[:4]:
-        d.rounded_rectangle([80, py, 515, py + 145], radius=18, fill=WHITE, outline=(210, 216, 224), width=2)
-        d.text((108, py + 24), "BEFORE", font=_load_font("mono_bold", 19), fill=MUTED)
-        _draw_multiline(d, (108, py + 58), str(pair.get("before") or ""), _load_font("sans", 26), MUTED, 380, line_gap=8)
-        d.rounded_rectangle([565, py, W - 80, py + 145], radius=18, fill=theme["dark_bg"])
-        d.text((593, py + 24), "MODERN", font=_load_font("mono_bold", 19), fill=theme["accent"])
-        _draw_multiline(d, (593, py + 58), str(pair.get("after") or ""), _load_font("sans_bold", 26), WHITE, 380, line_gap=8)
-        py += 172
+    # Bold vertical color block on the right column half
+    split_x = W // 2
+    d.rectangle([split_x, 340, W, H - 110], fill=theme["dark_bg"])
+    # Subtle photo strip at top corner
+    top_strip = _crop_photo_band(cover_bg, W, 14, focus_y=0.6)
+    s4.paste(top_strip, (0, 8))
+    # Draw top progress bar AFTER photo strip so nothing overlaps it
+    _draw_progress_bar(d, 4, 5, theme["accent"], HAIR_LIGHT)
+    d.text((76, 78), str(sl4.get("badge") or "03 · THE SHIFT").upper(), font=_load_font("mono_bold", 21), fill=theme["accent_deep"])
+    _draw_accent_headline(
+        d, (76, 122),
+        _draw_short_text(sl4.get("title") or "Old vs New", 7),
+        _load_font("serif_bold", 74),
+        INK, theme["accent_deep"], W - 152, line_gap=10, highlight_last=2,
+    )
+    # Column Headers (high contrast on both halves)
+    d.text((76, 378), "OLD APPROACH", font=_load_font("mono_bold", 22), fill=MUTED)
+    d.text((split_x + 56, 378), "MODERN STANDARD", font=_load_font("mono_bold", 22), fill=WHITE)
+    d.line([(76, 422), (split_x - 42, 422)], fill=HAIR_LIGHT, width=2)
+    d.line([(split_x + 56, 422), (W - 76, 422)], fill=theme["accent"], width=2)
+
+    pairs = (sl4.get("pairs") or [])[:4]
+    row_h = 185
+    for idx, pair in enumerate(pairs):
+        ry = 468 + idx * row_h
+        b_txt = _draw_short_text(pair.get("before") or "", 5)
+        a_txt = _draw_short_text(pair.get("after") or "", 5)
+        _draw_diamond(d, 86, ry + 26, 7, MUTED)
+        _draw_multiline(d, (112, ry + 4), b_txt, _load_font("sans", 34), MUTED, split_x - 156, line_gap=10)
+        _draw_diamond(d, split_x + 66, ry + 26, 8, theme["accent"])
+        _draw_multiline(d, (split_x + 92, ry + 4), a_txt, _load_font("sans_bold", 34), WHITE, W - split_x - 168, line_gap=10)
+        if idx < len(pairs) - 1:
+            d.line([(76, ry + 132), (split_x - 42, ry + 132)], fill=HAIR_LIGHT, width=2)
+            d.line([(split_x + 56, ry + 132), (W - 76, ry + 132)], fill=HAIR_DARK, width=2)
     _draw_footer(d, 4, 5, footer_label, theme, dark=False)
     slides.append(s4)
 
-    # Slide 5 — Closing CTA
+    # ============================================================
+    # SLIDE 5 — Cinematic Photo Bookend CTA
+    # ============================================================
     sl5 = outline.get("slide_5") or {}
-    s5 = Image.new("RGB", (W, H), theme["dark_bg"])
+    s5 = _crop_photo_band(cover_bg, W, H, focus_y=0.72).convert("RGBA")
+    ov5 = Image.new("RGBA", (W, H), (theme["dark_bg"][0], theme["dark_bg"][1], theme["dark_bg"][2], 204))
+    s5 = Image.alpha_composite(s5, ov5).convert("RGB")
     d = ImageDraw.Draw(s5)
-    d.rounded_rectangle([54, 54, W - 54, H - 145], radius=28, outline=theme["accent"], width=2)
-    _add_logo(s5, logo_path, 96, 98, size=42, dark_bg=True)
-    _draw_pill(d, 96, 270, sl5.get("badge") or "DISCUSSION", theme["dark_card"], theme["accent"])
-    qy = _draw_multiline(d, (96, 380), sl5.get("question") or "", _load_font("serif_bold", 62), WHITE, W - 192, line_gap=18)
-    d.rectangle([96, min(qy + 24, 830), 230, min(qy + 30, 836)], fill=theme["accent"])
-    _draw_multiline(d, (96, min(qy + 64, 870)), sl5.get("note") or "", _load_font("sans", 30), (210, 220, 230), W - 192, line_gap=14)
-    _draw_pill(d, 96, 1065, "SAVE  ·  SHARE  ·  COMMENT", theme["accent"], theme["dark_bg"], pad_x=28, pad_y=14, fnt_size=22)
+    _draw_progress_bar(d, 5, 5, theme["accent"], HAIR_DARK)
+    # Oversized accent quotation mark
+    d.text((70, 215), "“", font=_load_font("serif_bold", 210), fill=theme["accent"])
+    d.text((82, 415), str(sl5.get("badge") or "YOUR TAKE").upper(), font=_load_font("mono_bold", 22), fill=theme["accent"])
+    qy = _draw_accent_headline(
+        d, (82, 472),
+        _draw_short_text(sl5.get("question") or "What would you change first?", 13),
+        _load_font("serif_bold", 78),
+        WHITE, theme["accent"], W - 164, line_gap=14, highlight_last=2,
+    )
+    d.rectangle([82, min(qy + 28, 920), 210, min(qy + 34, 926)], fill=theme["accent"])
+    _draw_multiline(
+        d, (82, min(qy + 64, 956)),
+        _draw_short_text(sl5.get("note") or "Drop your perspective in the comments.", 10),
+        _load_font("sans", 34), SOFT_WHITE, W - 164, line_gap=12,
+    )
+    _draw_pill(d, 82, 1086, "SAVE  ·  SHARE  ·  COMMENT", theme["accent"], theme["dark_bg"], pad_x=32, pad_y=15, fnt_size=22)
     _draw_footer(d, 5, 5, footer_label, theme, dark=True)
     slides.append(s5)
 

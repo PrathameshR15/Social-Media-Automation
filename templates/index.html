@@ -764,11 +764,62 @@
       box-shadow: 0 0 10px rgba(198, 170, 117, 0.45);
     }
 
+    .wk-day-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-panel);
+      background: #FFFCF5;
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .wk-day-btn.active {
+      background: #0F766E;
+      border-color: #0F766E;
+      color: #fff;
+    }
+
     /* Live Studio Control Center */
     .studio-control-split {
       display: grid;
       grid-template-columns: 1.35fr 1fr;
       gap: 24px;
+      align-items: start;
+    }
+    .studio-control-split > .spatial-panel {
+      min-width: 0;
+    }
+    .execution-log-panel {
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 96px;
+      max-height: calc(100vh - 140px);
+      overflow: hidden;
+    }
+    .execution-log-panel #studioTelemetryLogs {
+      flex: 1 1 auto;
+      min-height: 260px;
+      max-height: calc(100vh - 230px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    @media (max-width: 1024px) {
+      .execution-log-panel {
+        position: static;
+        max-height: none;
+      }
+      .execution-log-panel #studioTelemetryLogs {
+        max-height: 420px;
+      }
     }
 
     /* ==========================================================================
@@ -1100,6 +1151,40 @@
     }
     @keyframes spin {
       to { transform: rotate(360deg); }
+    }
+    @keyframes runFlowPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(21, 56, 48, 0.28); }
+      50% { box-shadow: 0 0 0 6px rgba(21, 56, 48, 0.0); }
+    }
+    .btn-run-loading {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #153830 !important;
+      color: #F4EFE6 !important;
+      border-color: #153830 !important;
+      opacity: 0.94;
+      cursor: wait !important;
+      pointer-events: none;
+      animation: runFlowPulse 1.35s ease-in-out infinite;
+    }
+    .btn-run-done {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #1e5c45 !important;
+      color: #ffffff !important;
+      border-color: #1e5c45 !important;
+    }
+    .btn-spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      display: inline-block;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
     }
 
     /* ==========================================================================
@@ -2407,7 +2492,7 @@
               </div>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
-              <button class="btn-spatial btn-glass-3d" style="padding: 6px 14px; font-size: 0.78rem;" onclick="executeStagedNow()">
+              <button id="btnRunFlowNow" class="btn-spatial btn-glass-3d" style="padding: 6px 14px; font-size: 0.78rem;" onclick="executeStagedNow(this)">
                 Run Flow Now
               </button>
             </div>
@@ -2475,6 +2560,35 @@
             </div>
           </div>
 
+          <!-- Post Format Control (Manual Image / Carousel / Weekly Schedule) -->
+          <div id="postFormatPanel" style="background: #F3EFE6; border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 14px 18px; margin-top: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+              <div>
+                <div style="font-size: 0.88rem; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                  <span>Post Format:</span>
+                  <span id="postFormatTodayBadge" class="tab-badge" style="background: rgba(15,118,110,0.14); color: #0F766E; font-weight: 800; font-size: 0.72rem;">Today: Single Image</span>
+                </div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">Choose Single Image, Carousel, or a Weekly schedule for this profile</div>
+              </div>
+              <button type="button" class="btn-spatial btn-primary-3d" style="padding: 5px 12px; font-size: 0.72rem;" onclick="savePostFormatSettings()">Save Format</button>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;">
+              <button type="button" id="fmtBtnImage" class="btn-spatial btn-glass-3d" style="padding: 5px 12px; font-size: 0.74rem;" onclick="selectPostFormatMode('image')">Single Image</button>
+              <button type="button" id="fmtBtnCarousel" class="btn-spatial btn-glass-3d" style="padding: 5px 12px; font-size: 0.74rem;" onclick="selectPostFormatMode('carousel')">Carousel</button>
+              <button type="button" id="fmtBtnWeekly" class="btn-spatial btn-glass-3d" style="padding: 5px 12px; font-size: 0.74rem;" onclick="selectPostFormatMode('weekly')">Weekly Schedule</button>
+            </div>
+            <div id="weeklyDaysRow" style="display: none; align-items: center; flex-wrap: wrap; gap: 6px;">
+              <span style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); margin-right: 4px;">Carousel days:</span>
+              <button type="button" class="wk-day-btn" data-day="mon" onclick="toggleWeeklyCarouselDay('mon')">Mon</button>
+              <button type="button" class="wk-day-btn" data-day="tue" onclick="toggleWeeklyCarouselDay('tue')">Tue</button>
+              <button type="button" class="wk-day-btn" data-day="wed" onclick="toggleWeeklyCarouselDay('wed')">Wed</button>
+              <button type="button" class="wk-day-btn" data-day="thu" onclick="toggleWeeklyCarouselDay('thu')">Thu</button>
+              <button type="button" class="wk-day-btn" data-day="fri" onclick="toggleWeeklyCarouselDay('fri')">Fri</button>
+              <button type="button" class="wk-day-btn" data-day="sat" onclick="toggleWeeklyCarouselDay('sat')">Sat</button>
+              <button type="button" class="wk-day-btn" data-day="sun" onclick="toggleWeeklyCarouselDay('sun')">Sun</button>
+            </div>
+          </div>
+
           <!-- Hybrid AI Cover Carousel Generator (Per User — PDF + 4:5 IG Slides) -->
           <div id="carouselGeneratorPanel" style="background: #FFFCF5; border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 16px 18px; margin-top: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
@@ -2499,12 +2613,12 @@
 
 
         <!-- Real-Time Trace Log -->
-        <div class="spatial-panel">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <div class="spatial-panel execution-log-panel">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-shrink: 0;">
             <h4 style="font-size: 0.96rem; font-weight: 800;">Execution Log</h4>
             <button class="btn-spatial btn-glass-3d" style="padding: 4px 10px; font-size: 0.74rem;" onclick="loadLogs()">Refresh</button>
           </div>
-          <div id="studioTelemetryLogs" style="max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;">
+          <div id="studioTelemetryLogs">
             <div style="font-size: 0.82rem; color: var(--text-muted);">Loading logs...</div>
           </div>
         </div>
@@ -4085,13 +4199,45 @@
       }
     }
 
-    async function executeStagedNow() {
+    async function executeStagedNow(btnEl) {
       if (!isLoggedIn) {
         showToast('Admin password required. Please login.', false);
         const overlay = document.getElementById('adminLockOverlay');
         if (overlay) overlay.style.display = 'flex';
         return;
       }
+      const btn = btnEl || document.getElementById('btnRunFlowNow');
+      if (btn && btn.dataset.running === '1') return;
+
+      const originalHtml = btn ? btn.innerHTML : 'Run Flow Now';
+      const setRunning = () => {
+        if (!btn) return;
+        btn.dataset.running = '1';
+        btn.disabled = true;
+        btn.classList.remove('btn-run-done');
+        btn.classList.add('btn-run-loading');
+        btn.innerHTML = '<span class="btn-spinner"></span><span>Running…</span>';
+      };
+      const resetBtn = (markDone = false) => {
+        if (!btn) return;
+        btn.dataset.running = '0';
+        btn.classList.remove('btn-run-loading');
+        if (markDone) {
+          btn.classList.add('btn-run-done');
+          btn.innerHTML = '<span>✓ Done</span>';
+          setTimeout(() => {
+            btn.classList.remove('btn-run-done');
+            btn.innerHTML = originalHtml;
+            btn.disabled = false;
+          }, 2500);
+        } else {
+          btn.classList.remove('btn-run-done');
+          btn.innerHTML = originalHtml;
+          btn.disabled = false;
+        }
+      };
+
+      setRunning();
       try {
         const topicDesc = currentTodayItem && currentTodayItem.topic ? `"${currentTodayItem.topic}"` : "today's scheduled post";
         showToast(`Triggering flow for ${topicDesc}...`);
@@ -4101,6 +4247,7 @@
           body: JSON.stringify({ item: currentTodayItem })
         });
         if (res.status === 401) {
+          resetBtn(false);
           showToast('Admin authentication required. Please login.', false);
           const overlay = document.getElementById('adminLockOverlay');
           if (overlay) overlay.style.display = 'flex';
@@ -4111,11 +4258,14 @@
           showToast(data.message || 'Workflow executed successfully! Sent for approval.');
           loadLogs();
           loadApprovals();
+          resetBtn(true);
         } else {
           showToast(data.error || data.message || 'Trigger failed', false);
+          resetBtn(false);
         }
       } catch (e) {
         showToast('Trigger error: ' + e.message, false);
+        resetBtn(false);
       }
     }
 
@@ -5374,6 +5524,78 @@
       }
     }
 
+    let currentPostFormatMode = 'image';
+    let currentCarouselDays = ['tue', 'thu', 'sat'];
+
+    function _renderPostFormatUI(mode, days, effToday) {
+      currentPostFormatMode = ['image', 'carousel', 'weekly'].includes(mode) ? mode : 'image';
+      currentCarouselDays = Array.isArray(days) ? days.map(d => String(d).toLowerCase().slice(0, 3)) : ['tue', 'thu', 'sat'];
+
+      const setActive = (id, active) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.toggle('btn-primary-3d', active);
+        el.classList.toggle('btn-glass-3d', !active);
+      };
+      setActive('fmtBtnImage', currentPostFormatMode === 'image');
+      setActive('fmtBtnCarousel', currentPostFormatMode === 'carousel');
+      setActive('fmtBtnWeekly', currentPostFormatMode === 'weekly');
+
+      const row = document.getElementById('weeklyDaysRow');
+      if (row) row.style.display = currentPostFormatMode === 'weekly' ? 'flex' : 'none';
+
+      document.querySelectorAll('.wk-day-btn').forEach(btn => {
+        const dk = btn.getAttribute('data-day');
+        btn.classList.toggle('active', currentCarouselDays.includes(dk));
+      });
+
+      const badge = document.getElementById('postFormatTodayBadge');
+      if (badge) {
+        const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+        const todayKey = dayNames[new Date().getDay()];
+        const computed = effToday || (
+          currentPostFormatMode === 'carousel' ? 'carousel' :
+          (currentPostFormatMode === 'weekly' && currentCarouselDays.includes(todayKey) ? 'carousel' : 'image')
+        );
+        badge.textContent = computed === 'carousel' ? 'Today: 5-Slide Carousel' : 'Today: Single Image';
+        badge.style.background = computed === 'carousel' ? 'rgba(15,118,110,0.16)' : 'rgba(198,170,117,0.22)';
+        badge.style.color = computed === 'carousel' ? '#0F766E' : '#8A6D3B';
+      }
+    }
+
+    function selectPostFormatMode(mode) {
+      _renderPostFormatUI(mode, currentCarouselDays, null);
+    }
+
+    function toggleWeeklyCarouselDay(dayKey) {
+      const idx = currentCarouselDays.indexOf(dayKey);
+      if (idx === -1) currentCarouselDays.push(dayKey);
+      else currentCarouselDays.splice(idx, 1);
+      _renderPostFormatUI(currentPostFormatMode, currentCarouselDays, null);
+    }
+
+    async function savePostFormatSettings() {
+      try {
+        const res = await fetch('/api/automation/post-format', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            post_format_mode: currentPostFormatMode,
+            carousel_days: currentCarouselDays
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          _renderPostFormatUI(data.post_format_mode, data.carousel_days, data.effective_post_format_today);
+          showToast(data.message || 'Post format saved!', true);
+        } else {
+          showToast(data.error || 'Failed to save post format.', false);
+        }
+      } catch (err) {
+        showToast('Error saving post format: ' + err.message, false);
+      }
+    }
+
     async function syncAutomationStatusFromServer() {
       try {
         const res = await fetch('/api/automation/status');
@@ -5383,6 +5605,7 @@
           if (typeof syncAutomationUI === 'function') syncAutomationUI(data.automation_enabled !== false);
           if (typeof syncImageGenerationUI === 'function') syncImageGenerationUI(data.image_generation_enabled !== false);
           if (typeof syncAutoTopicUI === 'function') syncAutoTopicUI(!!data.auto_topic_enabled, data.auto_topic_time);
+          if (typeof _renderPostFormatUI === 'function') _renderPostFormatUI(data.post_format_mode || 'image', data.carousel_days || ['tue', 'thu', 'sat'], data.effective_post_format_today);
           if (data.enabled_channels) syncChannelCheckboxes(data.enabled_channels);
           if (data.profiles) renderProfileSwitcher(data.profiles, data.active_profile);
         }
