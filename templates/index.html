@@ -799,10 +799,11 @@
       max-height: calc(100vh - 140px);
       overflow: hidden;
     }
-    .execution-log-panel #studioTelemetryLogs {
+    .execution-log-panel #studioTelemetryLogs,
+    .execution-log-panel #calendarTelemetryLogs {
       flex: 1 1 auto;
-      min-height: 260px;
-      max-height: calc(100vh - 230px);
+      min-height: 220px;
+      max-height: 460px;
       overflow-y: auto;
       overflow-x: hidden;
       padding-right: 4px;
@@ -812,12 +813,46 @@
       overflow-wrap: anywhere;
       word-break: break-word;
     }
+    .automation-side-by-side {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      margin-top: 24px;
+      align-items: stretch;
+    }
+    .automation-side-by-side > .spatial-panel {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .automation-side-by-side .execution-log-panel {
+      position: static;
+      max-height: none;
+    }
+    .automation-side-by-side #discoveredTopicsList {
+      flex: 1 1 auto;
+      min-height: 220px;
+      max-height: 460px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 4px;
+    }
+    .calendar-execution-log-panel {
+      margin-top: 24px;
+      position: static;
+      max-height: none;
+    }
     @media (max-width: 1024px) {
+      .automation-side-by-side {
+        grid-template-columns: 1fr;
+      }
       .execution-log-panel {
         position: static;
         max-height: none;
       }
-      .execution-log-panel #studioTelemetryLogs {
+      .execution-log-panel #studioTelemetryLogs,
+      .execution-log-panel #calendarTelemetryLogs,
+      .automation-side-by-side #discoveredTopicsList {
         max-height: 420px;
       }
     }
@@ -2543,23 +2578,6 @@
             </div>
           </div>
 
-          <!-- Discovered Topics Feed (Per User — from GET /api/trends) -->
-          <div id="discoveredTopicsPanel" style="background: #FFFCF5; border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 16px 18px; margin-top: 12px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
-              <div>
-                <div style="font-size: 0.88rem; font-weight: 800; color: var(--text-primary);">Discovered Topics</div>
-                <div id="discoveredTopicsMeta" style="font-size: 0.72rem; color: var(--text-muted);">Latest web-researched topics, scores, verified facts &amp; source links for this profile</div>
-              </div>
-              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                <button type="button" class="btn-spatial btn-glass-3d" id="btnRefreshTrends" style="padding: 5px 11px; font-size: 0.72rem;" onclick="loadDiscoveredTopics()">Refresh</button>
-                <button type="button" class="btn-spatial btn-primary-3d" id="btnRunTrendSearch" style="padding: 5px 11px; font-size: 0.72rem;" onclick="runTrendResearchNow()">Search Trends</button>
-              </div>
-            </div>
-            <div id="discoveredTopicsList" style="display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto;">
-              <div style="font-size: 0.78rem; color: var(--text-muted); text-align: center; padding: 14px 8px;">No researched topics yet. Click <b>Search Trends</b> or <b>Find Topic Now</b>.</div>
-            </div>
-          </div>
-
           <!-- Post Format Control (Manual Image / Carousel / Weekly Schedule) -->
           <div id="postFormatPanel" style="background: #F3EFE6; border: 1px solid var(--border-panel); border-radius: var(--radius-md); padding: 14px 18px; margin-top: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
@@ -2623,6 +2641,25 @@
           </div>
         </div>
       </div>
+
+      <!-- Discovered / Suggested Topics (full-width balanced panel below — keeps right Execution Log aligned) -->
+      <div class="automation-side-by-side" style="grid-template-columns: 1fr; margin-top: 24px;">
+        <div id="discoveredTopicsPanel" class="spatial-panel" style="background: #FFFCF5;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+            <div>
+              <div style="font-size: 0.96rem; font-weight: 800; color: var(--text-primary);">Discovered Topics</div>
+              <div id="discoveredTopicsMeta" style="font-size: 0.74rem; color: var(--text-muted);">Researched topic headlines for this profile</div>
+            </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn-spatial btn-glass-3d" id="btnRefreshTrends" style="padding: 5px 11px; font-size: 0.72rem;" onclick="loadDiscoveredTopics()">Refresh</button>
+              <button type="button" class="btn-spatial btn-primary-3d" id="btnRunTrendSearch" style="padding: 5px 11px; font-size: 0.72rem;" onclick="runTrendResearchNow()">Search Trends</button>
+            </div>
+          </div>
+          <div id="discoveredTopicsList" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px;">
+            <div style="font-size: 0.78rem; color: var(--text-muted); text-align: center; padding: 14px 8px; grid-column: 1 / -1;">No researched topics yet. Click <b>Search Trends</b> or <b>Find Topic Now</b>.</div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ========================================================================
@@ -2665,6 +2702,16 @@
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+      <!-- Execution Log in Calendar Tab -->
+      <div class="spatial-panel execution-log-panel calendar-execution-log-panel">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-shrink: 0;">
+          <h4 style="font-size: 0.96rem; font-weight: 800;">Execution Log</h4>
+          <button class="btn-spatial btn-glass-3d" style="padding: 4px 10px; font-size: 0.74rem;" onclick="loadLogs()">Refresh</button>
+        </div>
+        <div id="calendarTelemetryLogs">
+          <div style="font-size: 0.82rem; color: var(--text-muted);">Loading logs...</div>
         </div>
       </div>
     </section>
@@ -3814,14 +3861,20 @@
 
     // Telemetry & Execution Logs
     async function loadLogs() {
-      const container = document.getElementById('studioTelemetryLogs');
+      const containers = [
+        document.getElementById('studioTelemetryLogs'),
+        document.getElementById('calendarTelemetryLogs'),
+      ].filter(Boolean);
+      if (containers.length === 0) return;
       try {
         const res = await fetch('/api/logs');
         const data = await res.json();
+        let html = '<div style="font-size: 0.8rem; color: var(--text-muted);">No execution records.</div>';
         if (data.logs && data.logs.length > 0) {
-          document.getElementById('metricTotalPublished').textContent = data.logs.filter(l => l.success).length;
+          const metricEl = document.getElementById('metricTotalPublished');
+          if (metricEl) metricEl.textContent = data.logs.filter(l => l.success).length;
 
-          container.innerHTML = data.logs.map(log => `
+          html = data.logs.map(log => `
             <div style="background: var(--surface-raised); border: 1px solid var(--border-panel); border-left: 3px solid ${log.success ? 'var(--success)' : 'var(--danger)'}; border-radius: var(--radius-sm); padding: 12px;">
               <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px;">
                 <div>
@@ -3838,9 +3891,8 @@
               </div>
             </div>
           `).join('');
-        } else {
-          container.innerHTML = '<div style="font-size: 0.8rem; color: var(--text-muted);">No execution records.</div>';
         }
+        containers.forEach(c => { c.innerHTML = html; });
       } catch (err) {
         console.error('Error fetching logs:', err);
       }
@@ -4258,6 +4310,7 @@
           showToast(data.message || 'Workflow executed successfully! Sent for approval.');
           loadLogs();
           loadApprovals();
+          if (typeof loadDiscoveredTopics === 'function') loadDiscoveredTopics();
           resetBtn(true);
         } else {
           showToast(data.error || data.message || 'Trigger failed', false);
@@ -5380,34 +5433,12 @@
         metaEl.textContent = `${topics.length} selected · Model: ${report.model || 'gpt-6.3-astra'}${when ? ' · ' + when : ''}`;
       }
 
-      listEl.innerHTML = topics.map((t, idx) => {
-        const sc = (t.scores && t.scores.weighted_score !== undefined) ? t.scores.weighted_score : '—';
-        const facts = Array.isArray(t.verified_facts) ? t.verified_facts.slice(0, 3) : [];
-        const sources = Array.isArray(t.sources) ? t.sources.slice(0, 3) : [];
-        const factsHtml = facts.length
-          ? `<ul style="margin: 6px 0 0 16px; padding: 0; font-size: 0.72rem; color: #374151; line-height: 1.4;">${facts.map(f => `<li style="margin-bottom: 2px;">${escapeHtml(f)}</li>`).join('')}</ul>`
-          : '';
-        const srcHtml = sources.length
-          ? `<div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px;">${sources.map(s => {
-              const href = (s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url)) ? s.url : '';
-              if (!href) return '';
-              const lbl = escapeHtml(s.publisher || s.title || 'Source');
-              return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" style="font-size: 0.68rem; font-weight: 700; color: #0F766E; text-decoration: none; background: rgba(15,118,110,0.09); padding: 2px 8px; border-radius: 999px;">${lbl} ↗</a>`;
-            }).join('')}</div>`
-          : '';
-        return `
-          <div style="background: #FAF6EE; border: 1px solid var(--border-panel); border-radius: 10px; padding: 11px 13px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
-              <span style="display: inline-block; font-size: 0.66rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(15,118,110,0.14); color: #0F766E;">#${idx + 1} · ${escapeHtml(t.domain || 'Tech')}</span>
-              <span style="font-size: 0.7rem; font-weight: 800; color: var(--primary-color);">${escapeHtml(String(sc))}/100</span>
-            </div>
-            <div style="font-size: 0.84rem; font-weight: 800; color: #1f2937; margin-bottom: 3px;">${escapeHtml(t.title || '')}</div>
-            <div style="font-size: 0.74rem; color: #4b5563; line-height: 1.4;">${escapeHtml(t.summary || '')}</div>
-            ${factsHtml}
-            ${srcHtml}
-          </div>
-        `;
-      }).join('');
+      listEl.innerHTML = topics.map((t, idx) => `
+        <div style="background: #FAF6EE; border: 1px solid var(--border-panel); border-radius: 10px; padding: 11px 14px; display: flex; align-items: flex-start; gap: 10px;">
+          <span style="display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; font-size: 0.68rem; font-weight: 800; border-radius: 999px; background: rgba(15,118,110,0.14); color: #0F766E; flex-shrink: 0;">${idx + 1}</span>
+          <div style="font-size: 0.84rem; font-weight: 700; color: #1f2937; line-height: 1.38;">${escapeHtml(t.title || '')}</div>
+        </div>
+      `).join('');
     }
 
     async function loadDiscoveredTopics() {

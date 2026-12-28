@@ -945,14 +945,27 @@ def load_image_bytes(image_url, timeout=25):
     if not image_url or not isinstance(image_url, str):
         return None
     clean = image_url.strip()
+    local_rel = None
     if clean.startswith("/static/generated/"):
+        local_rel = clean[len("/static/generated/"):].lstrip("/\\")
+    else:
+        from urllib.parse import urlparse as _urlparse
+        parsed_local = _urlparse(clean)
+        if parsed_local.path.startswith("/static/generated/"):
+            # Check local disk first for our own generated assets (works even when PUBLIC_BASE_URL is set locally)
+            base_pub = (os.getenv("PUBLIC_BASE_URL") or "").strip().lower()
+            pub_host = _urlparse(base_pub).netloc if base_pub else ""
+            if (parsed_local.netloc or "").lower() in (pub_host, "localhost", "127.0.0.1") or parsed_local.netloc.startswith(("localhost:", "127.0.0.1:")):
+                local_rel = parsed_local.path[len("/static/generated/"):].lstrip("/\\")
+
+    if local_rel:
         base_gen_dir = os.path.abspath(os.path.join(app.root_path, "static", "generated"))
-        rel_part = clean[len("/static/generated/"):].lstrip("/\\")
-        local_path = os.path.abspath(os.path.join(base_gen_dir, rel_part))
+        local_path = os.path.abspath(os.path.join(base_gen_dir, local_rel))
         if local_path.startswith(base_gen_dir + os.sep) and os.path.isfile(local_path):
             with open(local_path, "rb") as f:
                 return f.read()
-        return None
+        if clean.startswith("/static/generated/"):
+            return None
     if not is_safe_external_url(clean):
         print(f"Warning: Prohibited or unsafe image URL rejected: {clean}")
         return None
@@ -4873,38 +4886,33 @@ def run_today():
     skip_telegram = data.get("direct_post", False)
 
     pid = get_active_profile_id()
+    state = load_automation_state(pid)
+
+    # When Auto-Topic Discovery is ON and no explicit calendar row was passed,
+    # ALWAYS run a fresh topic web search FIRST before generating and posting.
+    if not forced_item and state.get("auto_topic_enabled", False):
+        enabled_channels = state.get("enabled_channels", {}) or {}
+        active_plats = [p for p in ("facebook", "instagram", "linkedin") if enabled_channels.get(p, False)]
+        if not active_plats:
+            err_msg = "Auto-Topic Discovery is ON, but no social media channel is selected for this profile. Enable Facebook, Instagram, or LinkedIn and try again."
+            return jsonify({
+                "success": False,
+                "profile_id": pid,
+                "message": err_msg,
+                "error": err_msg,
+            })
+        auto_res = run_auto_topic_for_profile(
+            pid,
+            force=True,
+            target_platforms=platforms,
+            skip_telegram=skip_telegram,
+        )
+        auto_res["auto_topic_first"] = True
+        if not auto_res.get("success") and "error" not in auto_res:
+            auto_res["error"] = auto_res.get("reason") or auto_res.get("message") or "Auto-Topic search failed."
+        return jsonify(auto_res)
+
     result = execute_daily_posting(forced_item, platforms, skip_telegram=skip_telegram, profile_id=pid)
-
-    # If no Google Sheet row matches today and Auto-Topic Discovery is ON, automatically
-    # discover a fresh topic and run the post flow for the selected media channels.
-    if (
-        not forced_item
-        and not result.get("success")
-        and "No calendar entry found matching scheduled date" in str(result.get("message", ""))
-    ):
-        state = load_automation_state(pid)
-        if state.get("auto_topic_enabled", False):
-            enabled_channels = state.get("enabled_channels", {}) or {}
-            active_plats = [p for p in ("facebook", "instagram", "linkedin") if enabled_channels.get(p, False)]
-            if not active_plats:
-                err_msg = "Auto-Topic Discovery is ON, but no social media channel is selected for this profile. Enable Facebook, Instagram, or LinkedIn and try again."
-                return jsonify({
-                    "success": False,
-                    "profile_id": pid,
-                    "message": err_msg,
-                    "error": err_msg,
-                })
-            auto_res = run_auto_topic_for_profile(
-                pid,
-                force=True,
-                target_platforms=platforms,
-                skip_telegram=skip_telegram,
-            )
-            auto_res["auto_topic_fallback"] = True
-            if not auto_res.get("success") and "error" not in auto_res:
-                auto_res["error"] = auto_res.get("reason") or auto_res.get("message") or "Auto-Topic fallback failed."
-            return jsonify(auto_res)
-
     if not result.get("success") and "error" not in result:
         result["error"] = result.get("message", "Trigger execution failed.")
     return jsonify(result)
