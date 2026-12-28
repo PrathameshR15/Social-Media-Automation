@@ -22,6 +22,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 import user_store
 import trend_research
 import carousel_engine
+import human_quality
 
 load_dotenv()
 
@@ -1148,6 +1149,7 @@ def generate_ai_image_for_post(topic, caption="", extra_prompt="", platforms=Non
                 else ""
             )
             + f"{STRICT_CONTENT_COMPLIANCE_RULES}\n"
+            + f"{human_quality.ANTI_AI_SLOP_VISUAL_RULES}\n"
             "Output ONLY the final image generation prompt (under 160 words)."
         )
     elif pid == "ashish":
@@ -1171,6 +1173,7 @@ def generate_ai_image_for_post(topic, caption="", extra_prompt="", platforms=Non
                 else ""
             )
             + f"{STRICT_CONTENT_COMPLIANCE_RULES}\n"
+            + f"{human_quality.ANTI_AI_SLOP_VISUAL_RULES}\n"
             "Output ONLY the final image generation prompt (under 155 words)."
         )
     else:
@@ -1178,9 +1181,9 @@ def generate_ai_image_for_post(topic, caption="", extra_prompt="", platforms=Non
             user_profile.get("image_style_guidance")
             if user_profile and user_profile.get("image_style_guidance")
             else (
-                "Modern Web3, Layer-1 blockchain infrastructure, clean futuristic studio 3D or crisp architectural tech photography with emerald-gold accents."
+                "Editorial documentary tech photography of real modern server/engineering architecture, natural daylight, authentic matte textures, subtle film grain, clean negative space, muted emerald-gold palette."
                 if pid == "pratham"
-                else "Clean, modern, high-contrast editorial visual tailored to the topic with authentic real-world or studio composition."
+                else "Candid editorial documentary photography tailored to the topic with natural lighting, authentic textures, subtle film grain, and clean negative space."
             )
         )
         image_prompt = (
@@ -1194,6 +1197,7 @@ def generate_ai_image_for_post(topic, caption="", extra_prompt="", platforms=Non
             "Describe ONLY what is visibly inside the image using 100% positive language. "
             f"Brand & Visual Style: {profile_style}\n"
             f"{STRICT_CONTENT_COMPLIANCE_RULES}\n"
+            f"{human_quality.ANTI_AI_SLOP_VISUAL_RULES}\n"
             "Output ONLY the final image generation prompt (under 120 words)."
         )
 
@@ -1632,6 +1636,7 @@ def extract_json_from_text(raw_text):
 
 RECENT_CAPTIONS_FILE = os.path.join(app.root_path, "static", "generated", ".recent_captions.json")
 LINKEDIN_CAPTION_FORMATS = ("story", "contrarian take", "short list", "lesson learned", "myth vs reality")
+_last_caption_quality = {}
 
 
 def _load_recent_captions(profile_id, limit=5):
@@ -1789,6 +1794,7 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
         "7. End with a narrow, specific question, or none.\n"
         "8. Add 3-4 plain hashtags on the last line (no backticks or markdown).\n\n"
         f"Avoid similarity with:\n{last_5_block}\n\n"
+        f"{human_quality.TEXT_ANTI_SLOP_RULES}\n\n"
     )
 
     if pid == "pratham" or not user_profile or (not user_profile.get("about") and not user_profile.get("brand_voice") and not user_profile.get("company")):
@@ -1942,6 +1948,49 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
                     }
                     if opt_a and opt_b:
                         if "linkedin" in platform_tuned:
+                            li_raw = platform_tuned["linkedin"]
+                            recent_caps_list = [str(r.get("caption") or r) for r in (recent_entries or [])] if isinstance(recent_entries, list) else []
+                            q_report = human_quality.evaluate_caption_quality(
+                                li_raw,
+                                source_texts=[topic, extra_prompt],
+                                recent_captions=recent_caps_list,
+                            )
+                            if q_report.get("needs_rewrite"):
+                                print(f"[Anti-Slop:{pid}] Draft flagged (human={q_report['human_score']}, orig={q_report['originality_score']}) — running 1 targeted rewrite pass...")
+                                try:
+                                    rw_instr = human_quality.build_anti_slop_rewrite_instructions(q_report)
+                                    rw_resp = requests.post(
+                                        "https://api.openai.com/v1/chat/completions",
+                                        headers=oa_headers,
+                                        json={
+                                            "model": openai_model or "gpt-6.3-astra",
+                                            "messages": [
+                                                {"role": "system", "content": system_guardrail},
+                                                {"role": "user", "content": f"{rw_instr}\n\nDRAFT:\n{li_raw}"},
+                                            ],
+                                            "max_completion_tokens": 900,
+                                        },
+                                        timeout=60,
+                                    )
+                                    rw_data = rw_resp.json()
+                                    if rw_resp.status_code == 200 and rw_data.get("choices"):
+                                        rw_text = _clean(rw_data["choices"][0]["message"]["content"].strip())
+                                        rw_report = human_quality.evaluate_caption_quality(
+                                            rw_text,
+                                            source_texts=[topic, extra_prompt],
+                                            recent_captions=recent_caps_list,
+                                        )
+                                        old_total = q_report["human_score"] + q_report["originality_score"]
+                                        new_total = rw_report["human_score"] + rw_report["originality_score"]
+                                        if rw_text and new_total >= old_total:
+                                            platform_tuned["linkedin"] = rw_text
+                                            if opt_a == li_raw:
+                                                opt_a = rw_text
+                                            q_report = rw_report
+                                            print(f"[Anti-Slop:{pid}] Rewrite improved draft -> human={q_report['human_score']}, orig={q_report['originality_score']}")
+                                except Exception as rwe:
+                                    print(f"[Anti-Slop:{pid}] Rewrite skipped: {rwe}")
+                            _last_caption_quality[pid] = q_report
                             _record_recent_caption(pid, chosen_format, platform_tuned["linkedin"])
                         print(f"[AI Caption] Generated captions for [{', '.join(active_platforms)}] via OpenAI ({oa_payload['model']}, fmt={chosen_format})" + (" [Vision]" if image_data_uri else "") + " successfully.")
                         return opt_a, opt_b, None, platform_tuned
@@ -2361,7 +2410,7 @@ def parse_telegram_chat_ids(raw_chat_ids):
     return [c.strip() for c in str(raw_chat_ids or "").split(",") if c.strip()]
 
 
-def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platforms, alt_text="", scheduled_time="", platform_captions=None, profile_label=None, profile_id=None, post_format="image", carousel_meta=None):
+def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platforms, alt_text="", scheduled_time="", platform_captions=None, profile_label=None, profile_id=None, post_format="image", carousel_meta=None, quality_report=None):
     """
     Sends the generated platform-specific captions (Facebook, Instagram, LinkedIn) to all configured
     Telegram Chat IDs (e.g., personal DM + approval group) with inline Approve & Publish and Reject buttons.
@@ -2435,9 +2484,12 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
     if not caption_sections:
         caption_sections.append(f"━━━━━━━━━━━━━━━━━━\n📝 *CAPTION:*\n{opt_a}\n")
 
+    q_badge = ""
+    if isinstance(quality_report, dict) and "originality_score" in quality_report and "human_score" in quality_report:
+        q_badge = f"\n🛡️ *Originality:* {quality_report['originality_score']}%  ·  *Human:* {quality_report['human_score']}%"
     sections_block = "\n".join(caption_sections)
     full_text_card = (
-        f"📌 *Topic:* {topic}{profile_badge}{format_badge}\n"
+        f"📌 *Topic:* {topic}{profile_badge}{format_badge}{q_badge}\n"
         f"🎯 *Destinations:* {platforms_label}{time_badge}\n"
         f"🏷️ *SEO Alt-Text:* _{alt_text}_\n\n"
         f"{sections_block}\n"
@@ -3307,11 +3359,13 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
         }
         save_pending_approvals(pending_approvals)
 
+        q_rep = _last_caption_quality.get(active_pid)
         tg_ok, tg_err, tg_sent_msgs = send_telegram_approval_request(
             req_id, topic, opt_a, opt_b, image_link, platforms,
             alt_text=alt_text, scheduled_time=item_time, platform_captions=platform_tuned,
             profile_label=active_plabel, profile_id=active_pid,
-            post_format=post_format, carousel_meta=carousel_meta
+            post_format=post_format, carousel_meta=carousel_meta,
+            quality_report=q_rep
         )
         if tg_ok:
             superseded_tg_msgs = []

@@ -21,6 +21,8 @@ import requests
 # pyrefly: ignore[missing-import]
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
+from human_quality import ANTI_AI_SLOP_VISUAL_RULES, TEXT_ANTI_SLOP_RULES
+
 W, H = 1080, 1350
 OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"
 OPENAI_IMAGE_URL = "https://api.openai.com/v1/images/generations"
@@ -233,6 +235,7 @@ def generate_carousel_outline(
         "- ONLY state facts, numbers, dates, and claims explicitly present in TOPIC or BRIEF.\n"
         "- NEVER invent statistics, percentages, fake quotes, partnerships, or product launches.\n"
         "- Keep copy crisp, punchy, scannable, and executive-grade. Plain ASCII punctuation only (no arrows -> or emojis).\n"
+        f"{TEXT_ANTI_SLOP_RULES}\n"
         "- Return ONLY valid JSON matching the exact schema requested."
     )
     user = (
@@ -310,8 +313,8 @@ def generate_cover_photo(
 
     safe_quality = quality if quality in ("low", "medium", "high") else "medium"
     full_prompt = (
-        f"{(cover_prompt or 'Sleek modern executive technology architecture with warm ambient lighting').strip()} "
-        "Photographic realism, magazine cover quality, shallow depth of field. "
+        f"{(cover_prompt or 'Modern architectural glass atrium in natural morning light').strip()} "
+        f"{ANTI_AI_SLOP_VISUAL_RULES} "
         "NO text, NO letters, NO numbers, NO logos, NO watermarks, NO human portraits."
     )
     headers = {"Authorization": f"Bearer {openai_key.strip()}", "Content-Type": "application/json"}
