@@ -1652,7 +1652,7 @@ def _load_recent_captions(profile_id, limit=5):
     return []
 
 
-def _record_recent_caption(profile_id, fmt, caption_text):
+def _record_recent_caption(profile_id, fmt, caption_text, pillar=""):
     try:
         os.makedirs(os.path.dirname(RECENT_CAPTIONS_FILE), exist_ok=True)
         data = {}
@@ -1667,6 +1667,7 @@ def _record_recent_caption(profile_id, fmt, caption_text):
         entries = data.get(profile_id, []) if isinstance(data.get(profile_id), list) else []
         entries.insert(0, {
             "format": str(fmt or ""),
+            "pillar": str(pillar or ""),
             "caption": str(caption_text or "")[:1400]
         })
         data[profile_id] = entries[:10]
@@ -1676,7 +1677,7 @@ def _record_recent_caption(profile_id, fmt, caption_text):
         pass
 
 
-def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, image_url=None, profile_id=None, target_platforms=None):
+def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, image_url=None, profile_id=None, target_platforms=None, author_note="", fact_packet=None):
     """
     Generate tailored captions ONLY for the active/enabled platforms for this profile:
     - Option A: Curiosity story hook
@@ -1767,12 +1768,32 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
     )
     tone_str = re.sub(r"\s+", " ", str((user_profile or {}).get("brand_voice") or "confident, practical, direct")).strip()[:160]
 
-    recent_caps = _load_recent_captions(pid, limit=5)
+    recent_caps = _load_recent_captions(pid, limit=10)
     last_format = recent_caps[0].get("format", "") if recent_caps else ""
-    format_pool = [f for f in LINKEDIN_CAPTION_FORMATS if f != last_format] or list(LINKEDIN_CAPTION_FORMATS)
+    myth_used_recently = any(str(r.get("format", "")).lower() == "myth vs reality" for r in recent_caps[:10])
+    format_pool = [
+        f for f in LINKEDIN_CAPTION_FORMATS
+        if f != last_format and not (f == "myth vs reality" and myth_used_recently)
+    ] or [f for f in LINKEDIN_CAPTION_FORMATS if f != last_format] or list(LINKEDIN_CAPTION_FORMATS)
     chosen_format = random.choice(format_pool)
-    last_5_block = (
-        "\n---\n".join(f"[{r.get('format', 'unknown')}] {r.get('caption', '')[:320]}" for r in recent_caps)
+    spelling_variant = (
+        str((user_profile or {}).get("spelling_variant") or "").strip().lower()
+        or human_quality.DEFAULT_SPELLING_BY_PROFILE.get(pid, "uk")
+    )
+    spelling_label = "UK English (tokenisation, organisation, programme)" if spelling_variant == "uk" else "US English (tokenization, organization, program)"
+    author_note = str(author_note or "").strip()
+    last_pillar = str(recent_caps[0].get("pillar") or "") if recent_caps else ""
+    active_fact_packet = fact_packet if isinstance(fact_packet, dict) else human_quality.build_fact_packet(
+        topic=topic,
+        brief=f"{extra_prompt}\n{auto_verified_block}".strip(),
+    )
+    voice_instruction = (
+        f"Build the post around this real per-post note from {author_name}: \"{author_note}\"."
+        if author_note
+        else "No per-post author note is provided — write in crisp, neutral 'what to check' language. NEVER use hypothetical 'I'd...', 'I would...', 'I'd want to...', or imply experience not explicitly given."
+    )
+    last_10_block = (
+        "\n---\n".join(f"[{r.get('format', 'unknown')}] {r.get('caption', '')[:260]}" for r in recent_caps)
         if recent_caps else "None yet."
     )
 
@@ -1782,18 +1803,22 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
         "- ONLY state facts, statistics, numbers, dates, product names, launches, features, quotes, partnerships, or events that are EXPLICITLY confirmed in VERIFIED FACTS, BRIEF, or AUTHOR PROFILE.\n"
         "- NEVER invent features, fake scenarios presented as real news, unconfirmed product launches, or made-up claims.\n"
         "- NEVER write fake personal experiences ('we built', 'I tested', 'I saw') unless BRIEF/AUTHOR PROFILE supplies that exact experience.\n"
-        "- If a topic or product claim is NOT verified in VERIFIED FACTS or BRIEF, write strictly from general, timeless concepts and practical evaluation criteria — do NOT assert unverified claims about that product or event as fact.\n"
+        "- Every number, date, and regulatory statement must match VERIFIED FACTS / BRIEF exactly. Never broaden claims beyond the source.\n"
         "- No hype words, no price predictions, no investment advice.\n\n"
-        "Rules:\n"
-        "1. Line 1 is a hook: a specific, true claim, verified number, or sharp question. Never a generic statement, never fabricated.\n"
-        f"2. Format for this post: '{chosen_format}' (randomly chosen from story, contrarian take, short list, lesson learned, myth vs reality; never reuse '{last_format or 'none'}').\n"
-        "3. Anchor the post in a verified fact/number from VERIFIED FACTS or BRIEF when available; if none exist, use a clear, honest principle without inventing fictional product claims, numbers, or scenarios.\n"
-        "4. Banned: \"My framework\", \"My takeaway\", \"In today's world\", \"game-changer\", \"unlock\", \"let's dive in\", \"The key is\".\n"
-        "5. Don't repeat the hook at the end. Don't use arrows (→) or the same structure every post.\n"
-        "6. One idea per line, plain words, first person, 900-1,300 characters.\n"
-        "7. End with a narrow, specific question, or none.\n"
-        "8. Add 3-4 plain hashtags on the last line (no backticks or markdown).\n\n"
-        f"Avoid similarity with:\n{last_5_block}\n\n"
+        "Rules (ALL ENFORCED IN CODE — drafts violating any rule are rejected and rewritten):\n"
+        "1. Line 1 is a direct hook: a specific verified fact, date, or crisp statement. NO question mark ('?') in the opening paragraph.\n"
+        f"2. Format for this post: '{chosen_format}' (never reuse '{last_format or 'none'}'; Myth/Reality max once in 10 posts).\n"
+        f"3. VOICE: {voice_instruction}\n"
+        "4. LENGTH: Strictly 90-120 words in the post body (excluding hashtags). Cut all filler.\n"
+        "5. FORMAT: Group lines into 4-6 short readable paragraphs (MAX 8 paragraphs total — NOT 15-20 choppy one-line paragraphs). Use arrows only for real lists of 2-3 items.\n"
+        "6. ONE IDEA PER POST: Lists max 3 items. Never cram 5 requirements into one post.\n"
+        "7. CLOSING QUESTION: End with at most ONE simple choice question anyone can answer in one line (e.g., 'Which comes first: A, B, or C?'). No specialist-only questions.\n"
+        "8. SOURCE & DATE: Name the primary source and exact date/month/year inside the post text. Never write vague attribution ('research cited in a report', 'studies show').\n"
+        f"9. SPELLING: Use {spelling_label} consistently in BOTH text AND hashtags.\n"
+        "10. HASHTAGS: Strictly 3 plain hashtags on the last line (never 4 or 5, no backticks/markdown).\n"
+        "11. NO TACKED-ON GREETINGS: Do not drop seasonal greetings ('Merry Christmas', 'Happy Holidays') into news/analysis posts.\n"
+        "12. ANALOGY TEST: Include an analogy only if the link takes one sentence; otherwise drop it.\n\n"
+        f"Avoid repeating stock phrases or opening structure from the last {len(recent_caps)} posts:\n{last_10_block}\n\n"
         f"{human_quality.TEXT_ANTI_SLOP_RULES}\n\n"
     )
 
@@ -1948,17 +1973,38 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
                     }
                     if opt_a and opt_b:
                         if "linkedin" in platform_tuned:
-                            li_raw = platform_tuned["linkedin"]
-                            recent_caps_list = [str(r.get("caption") or r) for r in (recent_entries or [])] if isinstance(recent_entries, list) else []
+                            def _post_normalize_li(txt):
+                                t_clean = human_quality.fix_backticks_to_apostrophes(txt)
+                                t_clean = human_quality.strip_tacked_on_greetings(t_clean, allow_greeting=bool(trend_research.get_event_for_date(datetime.datetime.now(IST).strftime("%Y-%m-%d"))))
+                                t_clean = human_quality.normalize_spelling_variant(t_clean, spelling_variant)
+                                t_clean = human_quality.trim_hashtags_to_limit(t_clean, exact_count=3)
+                                return _clean(t_clean)
+
+                            is_event_day = bool(trend_research.get_event_for_date(datetime.datetime.now(IST).strftime("%Y-%m-%d")))
+                            li_raw = _post_normalize_li(platform_tuned["linkedin"])
+                            platform_tuned["linkedin"] = li_raw
+                            if opt_a:
+                                opt_a = _post_normalize_li(opt_a)
+                            recent_caps_list = [str(r.get("caption") or r) if isinstance(r, dict) else str(r) for r in (recent_caps or [])]
                             q_report = human_quality.evaluate_caption_quality(
                                 li_raw,
-                                source_texts=[topic, extra_prompt],
+                                source_texts=[topic, extra_prompt, auto_verified_block],
                                 recent_captions=recent_caps_list,
+                                strict_linkedin=True,
+                                author_note=author_note,
+                                allow_greeting=is_event_day,
+                                fact_packet=active_fact_packet,
+                                topic=topic,
+                                last_pillar=last_pillar,
                             )
-                            if q_report.get("needs_rewrite"):
-                                print(f"[Anti-Slop:{pid}] Draft flagged (human={q_report['human_score']}, orig={q_report['originality_score']}) — running 1 targeted rewrite pass...")
+                            current_li = li_raw
+                            # Up to 2 surgical rewrite passes until all hard limits + claim checks pass
+                            for attempt in range(2):
+                                if not q_report.get("needs_rewrite"):
+                                    break
+                                print(f"[Anti-Slop:{pid}] Attempt {attempt + 1} flagged (human={q_report['human_score']}, orig={q_report['originality_score']}, words={q_report['word_count']}, tags={q_report['hashtag_count']}, hard={q_report['hard_failures']})")
                                 try:
-                                    rw_instr = human_quality.build_anti_slop_rewrite_instructions(q_report)
+                                    rw_instr = human_quality.build_anti_slop_rewrite_instructions(q_report, spelling_variant=spelling_variant)
                                     rw_resp = requests.post(
                                         "https://api.openai.com/v1/chat/completions",
                                         headers=oa_headers,
@@ -1966,7 +2012,7 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
                                             "model": openai_model or "gpt-6.3-astra",
                                             "messages": [
                                                 {"role": "system", "content": system_guardrail},
-                                                {"role": "user", "content": f"{rw_instr}\n\nDRAFT:\n{li_raw}"},
+                                                {"role": "user", "content": f"{rw_instr}\n\nFACT PACKET:\nDate: {active_fact_packet.get('date','')}\nSource: {active_fact_packet.get('source_name','')}\nFacts: {active_fact_packet.get('brief','')[:1400]}\n\nDRAFT:\n{current_li}"},
                                             ],
                                             "max_completion_tokens": 900,
                                         },
@@ -1974,24 +2020,58 @@ def generate_ai_caption_variations(topic, extra_prompt="", custom_rules=None, im
                                     )
                                     rw_data = rw_resp.json()
                                     if rw_resp.status_code == 200 and rw_data.get("choices"):
-                                        rw_text = _clean(rw_data["choices"][0]["message"]["content"].strip())
+                                        rw_text = _post_normalize_li(rw_data["choices"][0]["message"]["content"].strip())
+                                        # Re-run FULL claim check + hard limits AFTER rewrite!
                                         rw_report = human_quality.evaluate_caption_quality(
                                             rw_text,
-                                            source_texts=[topic, extra_prompt],
+                                            source_texts=[topic, extra_prompt, auto_verified_block],
                                             recent_captions=recent_caps_list,
+                                            strict_linkedin=True,
+                                            author_note=author_note,
+                                            allow_greeting=is_event_day,
+                                            fact_packet=active_fact_packet,
+                                            topic=topic,
+                                            last_pillar=last_pillar,
                                         )
-                                        old_total = q_report["human_score"] + q_report["originality_score"]
-                                        new_total = rw_report["human_score"] + rw_report["originality_score"]
-                                        if rw_text and new_total >= old_total:
+                                        old_rank = (len(q_report["hard_failures"]), -(q_report["human_score"] + q_report["originality_score"]))
+                                        new_rank = (len(rw_report["hard_failures"]), -(rw_report["human_score"] + rw_report["originality_score"]))
+                                        if rw_text and new_rank <= old_rank:
+                                            current_li = rw_text
                                             platform_tuned["linkedin"] = rw_text
-                                            if opt_a == li_raw:
-                                                opt_a = rw_text
+                                            opt_a = rw_text
                                             q_report = rw_report
-                                            print(f"[Anti-Slop:{pid}] Rewrite improved draft -> human={q_report['human_score']}, orig={q_report['originality_score']}")
+                                            print(f"[Anti-Slop:{pid}] Rewrite {attempt + 1} -> human={q_report['human_score']}, orig={q_report['originality_score']}, words={q_report['word_count']}, tags={q_report['hashtag_count']}, hard_left={len(q_report['hard_failures'])}")
                                 except Exception as rwe:
-                                    print(f"[Anti-Slop:{pid}] Rewrite skipped: {rwe}")
+                                    print(f"[Anti-Slop:{pid}] Rewrite {attempt + 1} skipped: {rwe}")
+                                    break
                             _last_caption_quality[pid] = q_report
-                            _record_recent_caption(pid, chosen_format, platform_tuned["linkedin"])
+                            # Separate model call: semantic claim check + strict rubric scores (replaces heuristic scores)
+                            llm_audit = human_quality.score_and_verify_caption_llm(
+                                caption=platform_tuned["linkedin"],
+                                fact_packet=active_fact_packet,
+                                openai_key=openai_key,
+                                model=openai_model or "gpt-6.3-astra",
+                                author_note=author_note,
+                            )
+                            if llm_audit.get("ok"):
+                                q_report["rubric_audit"] = llm_audit
+                                q_report["human_score"] = int(llm_audit.get("human_score", q_report["human_score"]))
+                                q_report["originality_score"] = int(llm_audit.get("originality_score", q_report["originality_score"]))
+                                q_report["needs_his_take"] = bool(llm_audit.get("needs_his_take", not bool(author_note)))
+                                if not llm_audit.get("semantic_claims_ok", True):
+                                    for uc in (llm_audit.get("unsupported_claims") or []):
+                                        q_report["hard_failures"].append(f"Semantic claim check: {uc}")
+                                if llm_audit.get("dropped_key_facts"):
+                                    for df in llm_audit["dropped_key_facts"]:
+                                        q_report["hard_failures"].append(f"Dropped key fact: {df}")
+                                cc = int(llm_audit.get("concrete_checks_count") or 0)
+                                if cc < 2 or cc > 3:
+                                    q_report["hard_failures"].append(f"Concrete checks count is {cc} (must be 2-3)")
+                                if not llm_audit.get("closing_matches_checks", True):
+                                    q_report["hard_failures"].append("Closing question does not match the concrete checks in body")
+                                q_report["needs_rewrite"] = bool(q_report["hard_failures"]) or llm_audit.get("verdict") == "FAIL"
+                            _last_caption_quality[pid] = q_report
+                            _record_recent_caption(pid, chosen_format, platform_tuned["linkedin"], pillar=active_fact_packet.get("pillar", ""))
                         print(f"[AI Caption] Generated captions for [{', '.join(active_platforms)}] via OpenAI ({oa_payload['model']}, fmt={chosen_format})" + (" [Vision]" if image_data_uri else "") + " successfully.")
                         return opt_a, opt_b, None, platform_tuned
             err_msg = oa_data.get("error", {}).get("message") if isinstance(oa_data.get("error"), dict) else oa_data.get("message") or oa_resp.text
@@ -2486,7 +2566,11 @@ def send_telegram_approval_request(req_id, topic, opt_a, opt_b, image_url, platf
 
     q_badge = ""
     if isinstance(quality_report, dict) and "originality_score" in quality_report and "human_score" in quality_report:
-        q_badge = f"\n🛡️ *Originality:* {quality_report['originality_score']}%  ·  *Human:* {quality_report['human_score']}%"
+        extra_meta = ""
+        if quality_report.get("word_count"):
+            extra_meta = f"  ·  {quality_report['word_count']}w · {quality_report.get('hashtag_count', 3)}#"
+        take_flag = "  ·  ⚠️ needs_his_take" if quality_report.get("needs_his_take") else ""
+        q_badge = f"\n🛡️ *Originality:* {quality_report['originality_score']}%  ·  *Human:* {quality_report['human_score']}%{extra_meta}{take_flag}"
     sections_block = "\n".join(caption_sections)
     full_text_card = (
         f"📌 *Topic:* {topic}{profile_badge}{format_badge}{q_badge}\n"
@@ -3252,7 +3336,12 @@ def execute_daily_posting(forced_item=None, target_platforms=None, skip_telegram
     ]
 
     # Generate A/B caption variations & platform-tuned versions ONLY for enabled platforms
-    opt_a, opt_b, err, platform_tuned = generate_ai_caption_variations(topic, prompt_guidance, image_url=image_link, profile_id=pid, target_platforms=platforms)
+    per_post_author_note = str(target_item.get("author_note") or target_item.get("voice_note") or "").strip()
+    post_fact_packet = target_item.get("fact_packet") if isinstance(target_item.get("fact_packet"), dict) else None
+    opt_a, opt_b, err, platform_tuned = generate_ai_caption_variations(
+        topic, prompt_guidance, image_url=image_link, profile_id=pid, target_platforms=platforms,
+        author_note=per_post_author_note, fact_packet=post_fact_packet
+    )
     if err:
         steps.append({"step": 2, "name": "AI Caption Generation", "desc": f"Failed: {err}", "status": "failed"})
         log_entry = {
@@ -4416,6 +4505,22 @@ def _get_recent_user_topics(profile_id, days=None):
     recent = []
     seen = set()
 
+    # Load imported/persisted profile post history (e.g. live LinkedIn posts not in local publish_logs.json)
+    hist_path = os.path.join(app.root_path, "trend_reports", f"{pid}_history.json")
+    if os.path.exists(hist_path):
+        try:
+            with open(hist_path, "r", encoding="utf-8") as hf:
+                hist_rows = json.load(hf)
+            for row in (hist_rows if isinstance(hist_rows, list) else []):
+                if not isinstance(row, dict):
+                    continue
+                t = str(row.get("topic") or "").strip()
+                if t and t.lower() not in seen:
+                    seen.add(t.lower())
+                    recent.append(t)
+        except Exception:
+            pass
+
     for log_entry in (publish_logs or []):
         if (log_entry.get("profile_id") or "pratham").strip().lower() != pid:
             continue
@@ -4442,23 +4547,30 @@ def _get_recent_user_topics(profile_id, days=None):
     return recent
 
 
-def _is_duplicate_topic(candidate_title, recent_topics, threshold=0.60):
+def _is_duplicate_topic(candidate_title, recent_topics, threshold=0.50):
     """Return True if candidate matches or strongly overlaps any recent topic from the last 90 days."""
     cand_norm = re.sub(r"\s+", " ", str(candidate_title or "").strip().lower())
     if not cand_norm:
         return True
-    cand_tokens = _topic_tokens(cand_norm)
+
+    def _stem_set(tokens):
+        return {t[:6] if len(t) > 6 else t for t in tokens}
+
+    cand_tokens = _stem_set(_topic_tokens(cand_norm))
     for prev in (recent_topics or []):
         prev_norm = re.sub(r"\s+", " ", str(prev or "").strip().lower())
         if not prev_norm:
             continue
         if cand_norm == prev_norm:
             return True
-        prev_tokens = _topic_tokens(prev_norm)
+        prev_tokens = _stem_set(_topic_tokens(prev_norm))
         if cand_tokens and prev_tokens:
             overlap = len(cand_tokens & prev_tokens)
             union = len(cand_tokens | prev_tokens)
+            min_len = min(len(cand_tokens), len(prev_tokens))
             if union and (overlap / union) >= threshold:
+                return True
+            if min_len >= 4 and (overlap / min_len) >= 0.55:
                 return True
     return False
 
@@ -4574,12 +4686,15 @@ def run_auto_topic_for_profile(profile_id, force=False, target_platforms=None, s
     candidates = report.get("selected_topics") or []
     recent_dom_set = {d.lower() for d in recent_domains}
     non_dup_candidates = [c for c in candidates if not _is_duplicate_topic(c.get("title"), recent_topics)]
+    # Pillar gate: skip off-pillar stories (e.g. unrelated US holiday retail for India/e-gov/blockchain profiles)
+    pillar_ok_candidates = [c for c in non_dup_candidates if human_quality.check_pillar_alignment(c.get("title"), pid).get("aligned", True)]
+    pool = pillar_ok_candidates if pillar_ok_candidates else non_dup_candidates
     # Prefer the highest-scored non-duplicate candidate from a domain NOT used in the last 3 posts
     fresh_domain_candidates = [
-        c for c in non_dup_candidates
+        c for c in pool
         if str(c.get("domain") or "").strip().lower() not in recent_dom_set
     ]
-    chosen = fresh_domain_candidates[0] if fresh_domain_candidates else (non_dup_candidates[0] if non_dup_candidates else None)
+    chosen = fresh_domain_candidates[0] if fresh_domain_candidates else (pool[0] if pool else None)
 
     if not chosen:
         return {
@@ -4597,6 +4712,14 @@ def run_auto_topic_for_profile(profile_id, force=False, target_platforms=None, s
         if today_event.get("image_hint"):
             ev_parts.append(f"Visual mood: {today_event['image_hint']}")
         brief = "\n".join(ev_parts) + "\n\n" + brief
+    primary_src = (chosen.get("sources") or [{}])[0] if isinstance(chosen.get("sources"), list) and chosen.get("sources") else {}
+    fact_packet = human_quality.fetch_fact_packet_from_url(
+        url=str(primary_src.get("url") or "").strip(),
+        topic=chosen["title"],
+        source_name=str(primary_src.get("publisher") or primary_src.get("title") or "").strip(),
+        fallback_date=str(chosen.get("date") or chosen.get("published_at") or "").strip(),
+        fallback_facts=chosen.get("verified_facts") if isinstance(chosen.get("verified_facts"), list) else [],
+    )
     forced_item = {
         "topic": chosen["title"],
         "scheduled_date": today_str,
@@ -4604,6 +4727,8 @@ def run_auto_topic_for_profile(profile_id, force=False, target_platforms=None, s
         "platform": ", ".join(p.capitalize() for p in active_plats),
         "image_prompt": brief,
         "media_link": "",
+        "fact_packet": fact_packet,
+        "first_comment": fact_packet.get("first_comment", ""),
         "status": "Auto-Topic",
     }
 

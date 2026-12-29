@@ -170,10 +170,69 @@
     "question-led thought post"
   ],
   "posting_mix_per_month": {
-    "events_and_ecosystem": 3,
-    "use_cases": 3,
-    "ai_agents": 2,
-    "gov_and_partnerships": 1,
-    "leadership_and_culture": 1
+    "ai_agents_and_governance": 20,
+    "ai_in_government": 15,
+    "ai_models_compute_chips_india": 10,
+    "ai_security": 10,
+    "egovernance_blockchain": 15,
+    "tokenisation": 10,
+    "dpp": 5,
+    "quantum": 5,
+    "other_emerging_tech": 10
+  },
+  "ai_topic_max_age_days": 5,
+  "weighted_pillars": [
+    {"id": "ai_agents_governance", "name": "AI agents and governance", "weight": 15, "is_ai": true},
+    {"id": "ai_regulation_safety", "name": "AI regulation and online safety", "weight": 15, "is_ai": true},
+    {"id": "ai_in_government", "name": "AI in government", "weight": 10, "is_ai": true},
+    {"id": "ai_models_compute_chips_india", "name": "AI models, compute and chips (India angle)", "weight": 10, "is_ai": true},
+    {"id": "ai_security", "name": "AI security", "weight": 5, "is_ai": true},
+    {"id": "e_governance_dpi", "name": "E-governance and DPI", "weight": 10, "is_ai": false},
+    {"id": "egovernance_blockchain", "name": "E-governance blockchain", "weight": 10, "is_ai": false},
+    {"id": "tokenisation", "name": "Tokenisation (RWA)", "weight": 10, "is_ai": false},
+    {"id": "dpp", "name": "Digital Product Passport (DPP)", "weight": 5, "is_ai": false},
+    {"id": "quantum", "name": "Quantum", "weight": 5, "is_ai": false},
+    {"id": "other_emerging_tech", "name": "Other emerging tech", "weight": 5, "is_ai": false}
+  ],
+  "approved_sources": [
+    "indiaai.gov.in",
+    "bhashini.gov.in",
+    "openai.com",
+    "anthropic.com",
+    "blog.google",
+    "about.fb.com",
+    "nvidia.com",
+    "isro.gov.in",
+    "cert-in.org.in",
+    "pib.gov.in",
+    "rbi.org.in",
+    "sebi.gov.in",
+    "meity.gov.in",
+    "npci.org.in",
+    "reuters.com",
+    "bis.org",
+    "imf.org",
+    "mas.gov.sg"
+  ],
+  "trend_signals": [
+    "Hacker News",
+    "GitHub Trending",
+    "arXiv",
+    "Google Trends India",
+    "Multi-outlet news volume"
+  ],
+  "posting_rules": {
+    "posts_per_week": 3,
+    "max_ai_in_rolling_three": 2,
+    "never_repeat_pillar_consecutive": true,
+    "require_india_link": true,
+    "geo_scope": "India-first, plus global tech/AI/policy/blockchain stories that directly affect India (Indian exporters, AI builders, SaaS, data centres, payments, or regulators).",
+    "dedupe_days": 90,
+    "near_duplicate_angle_check": true,
+    "respect_events_calendar": true,
+    "require_so_what_and_checks": true,
+    "reject_types": ["pure_product_launch", "funding", "valuation", "model_ranking"],
+    "reject_hype_unless_in_primary_source": true,
+    "manual_approval_triggers": ["ai_attack", "deepfake", "named_company"]
   }
 }
